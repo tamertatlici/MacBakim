@@ -4,7 +4,7 @@ import UserNotifications
 import Darwin
 
 let APP_NAME = "MacBakım"
-let APP_VERSION = "1.1.0"
+let APP_VERSION = "1.2.0"
 let BUNDLE_ID = "com.tamertatlici.macbakim"
 
 #if arch(x86_64)
@@ -32,19 +32,28 @@ enum Paths {
     static var launchAgent: URL { h("Library/LaunchAgents/\(BUNDLE_ID).plist") }
 }
 
+/// Liste ayırıcı: Arapça'da "، ", diğer dillerde ", ".
+var listSep: String { Lang.current == .ar ? "، " : ", " }
 func tilde(_ p: String) -> String { p.replacingOccurrences(of: Paths.home.path, with: "~") }
 func shq(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 func gbs(_ v: Double) -> String { String(format: "%.1f GB", v) }
 func mbs(_ mb: Double) -> String { mb >= 1024 ? String(format: "%.1f GB", mb / 1024) : String(format: "%.0f MB", mb) }
-func pct(_ v: Double) -> String { "%" + String(Int(v.rounded())) }
+func pct(_ v: Double) -> String {
+    let n = String(Int(v.rounded()))
+    switch Lang.current {
+    case .tr: return "%" + n
+    case .en: return n + "%"
+    case .ar: return n + "٪"
+    }
+}
 func bytesStr(_ b: Int64) -> String { ByteCountFormatter.string(fromByteCount: b, countStyle: .file) }
 func agoText(_ d: Date?) -> String {
-    guard let d = d else { return "Hiç açılmamış" }
+    guard let d = d else { return t("Hiç açılmamış") }
     let days = Int(Date().timeIntervalSince(d) / 86400)
-    if days < 1 { return "Bugün" }
-    if days < 30 { return "\(days) gün önce" }
-    if days < 365 { return "\(days / 30) ay önce" }
-    return "\(days / 365) yıl önce"
+    if days < 1 { return t("Bugün") }
+    if days < 30 { return t("{0} gün önce", days) }
+    if days < 365 { return t("{0} ay önce", days / 30) }
+    return t("{0} yıl önce", days / 365)
 }
 func sysctlInt(_ name: String) -> Int? {
     var v: Int32 = 0
@@ -67,12 +76,15 @@ struct Config: Codable, Equatable {
     var cooldownMin: Double = 60
     var notificationsOn: Bool = true
     var launchAtLogin: Bool = true
+    var language: String = "tr"
 
     /// İlk kurulumda takas ve Chrome sınırları Mac'in RAM'ine göre ayarlanır (8 GB: 2 GB, 16 GB: 4 GB).
     init() {
         let ram = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
         swapGBMax = max(2, (ram / 4).rounded())
         chromeGBMax = max(2, (ram / 4).rounded())
+        let sys = (Locale.preferredLanguages.first ?? "tr").lowercased()
+        language = sys.hasPrefix("tr") ? "tr" : (sys.hasPrefix("ar") ? "ar" : "en")
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -91,6 +103,7 @@ struct Config: Codable, Equatable {
         cooldownMin = d(.cooldownMin, cooldownMin)
         notificationsOn = b(.notificationsOn, notificationsOn)
         launchAtLogin = b(.launchAtLogin, launchAtLogin)
+        language = ((try? c.decodeIfPresent(String.self, forKey: .language)) ?? nil) ?? language
     }
     static func load() -> Config {
         if let data = try? Data(contentsOf: Paths.config), let c = try? JSONDecoder().decode(Config.self, from: data) { return c }
@@ -178,13 +191,13 @@ enum Shell {
         defer { try? FileManager.default.removeItem(at: tmp) }
         let esc = { (s: String) -> String in s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") }
         let src = "do shell script \"/bin/zsh -f \" & quoted form of \"\(esc(tmp.path))\" with prompt \"\(esc(prompt))\" with administrator privileges"
-        guard let obj = NSAppleScript(source: src) else { return (false, "AppleScript oluşturulamadı") }
+        guard let obj = NSAppleScript(source: src) else { return (false, t("AppleScript oluşturulamadı")) }
         var err: NSDictionary?
         let res = obj.executeAndReturnError(&err)
         if let err = err {
             let num = (err[NSAppleScript.errorNumber] as? Int) ?? 0
-            if num == -128 { return (false, "Yönetici onayı iptal edildi.") }
-            return (false, (err[NSAppleScript.errorMessage] as? String) ?? "Bilinmeyen hata")
+            if num == -128 { return (false, t("Yönetici onayı iptal edildi.")) }
+            return (false, (err[NSAppleScript.errorMessage] as? String) ?? t("Bilinmeyen hata"))
         }
         return (true, res.stringValue ?? "")
     }

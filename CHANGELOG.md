@@ -1,5 +1,12 @@
 # Değişiklikler
 
+## 1.2.0 (2026-11-29)
+- Dil seçeneği: Ayarlar > Dil bölümünden Türkçe, English ve العربية seçilebilir. Arayüz, uyarılar, bildirimler,
+  sağlık raporu ve yönetici onay pencereleri seçilen dilde görünür. Arapça seçilince arayüz sağdan sola döner.
+- İlk kurulumda dil, Mac'in sistem diline göre seçilir (Türkçe, Arapça, diğerleri için İngilizce).
+- Çeviriler tools/translations.py dosyasında; `python3 tools/gen_i18n.py` eksik çeviri varsa uyarır ve src/I18n.swift'i üretir.
+- Komut satırında `MACBAKIM_LANG=en` gibi bir değişkenle dil seçilebilir.
+
 ## 1.1.0 (2026-11-29)
 - Intel Mac desteği: evrensel derleme (Apple Silicon + Intel), macOS 13 Ventura ve üstü.
 - Intel'e özel ısı uyarısı: kernel_task uzun süre yüksekse "Mac ısındığı için yavaşlıyor" bildirimi.

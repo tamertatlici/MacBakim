@@ -7,3 +7,4 @@ reports/
 disabled-agents/
 src.bak-*/
 .DS_Store
+__pycache__/

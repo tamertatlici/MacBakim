@@ -95,7 +95,7 @@ struct ScoreBadge: View {
             }
             .frame(width: 54, height: 54)
             VStack(alignment: .leading) {
-                Text("Sağlık skoru").font(.caption).foregroundStyle(.secondary)
+                Text(t("Sağlık skoru")).font(.caption).foregroundStyle(.secondary)
                 Text(verdict).font(.headline).foregroundStyle(color)
             }
         }
@@ -138,6 +138,18 @@ struct Header: View {
     }
 }
 
+/// Seçili dile göre yön (Arapça sağdan sola) ve yerel ayar uygular; dil değişince tüm görünümü yeniler.
+struct Localized: ViewModifier {
+    let lang: String
+    func body(content: Content) -> some View {
+        let l = Lang(rawValue: lang) ?? .tr
+        return content
+            .environment(\.layoutDirection, l.isRTL ? .rightToLeft : .leftToRight)
+            .environment(\.locale, l.locale)
+            .id(lang)
+    }
+}
+
 // MARK: - Ana pencere
 struct MainView: View {
     @ObservedObject var st = AppState.shared
@@ -146,7 +158,7 @@ struct MainView: View {
         NavigationSplitView {
             List(selection: $st.section) {
                 ForEach(Pane.allCases) { p in
-                    Label(p.rawValue, systemImage: p.icon)
+                    Label(t(p.rawValue), systemImage: p.icon)
                         .badge(p == .alerts ? st.warnings.count : (p == .updates ? upd.pendingCount : 0))
                         .tag(p)
                 }
@@ -168,6 +180,7 @@ struct MainView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(minWidth: 940, minHeight: 640)
+        .modifier(Localized(lang: st.config.language))
     }
 }
 
@@ -178,11 +191,11 @@ struct OverviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .center, spacing: 16) {
-                    Header(title: "Genel Bakış", sub: st.sysInfo)
+                    Header(title: t("Genel Bakış"), sub: st.sysInfo)
                     Spacer()
                     if let r = st.report { ScoreBadge(score: r.score, verdict: r.verdict) }
                     Button { st.runFullScan() } label: {
-                        Label(st.scanning ? "Taranıyor…" : "Tam Tarama", systemImage: "stethoscope")
+                        Label(st.scanning ? t("Taranıyor…") : t("Tam Tarama"), systemImage: "stethoscope")
                     }
                     .buttonStyle(.borderedProminent).controlSize(.large).disabled(st.scanning)
                 }
@@ -190,25 +203,25 @@ struct OverviewView: View {
                 let s = st.snap
                 let c = st.config
                 LazyVGrid(columns: cols, spacing: 12) {
-                    MetricCard(title: "İşlemci", value: pct(s.cpu), sub: "Anlık toplam kullanım", level: Levels.cpu(s), fraction: s.cpu / 100)
-                    MetricCard(title: "Bellek", value: "\(gbs(s.memUsedGB)) / \(Int(s.memTotalGB.rounded())) GB",
-                               sub: "Baskı: \(s.pressureText), boş \(pct(Double(s.memFreePct)))", level: Levels.mem(s, c), fraction: s.memPct / 100)
-                    MetricCard(title: "Takas (swap)", value: gbs(s.swapUsedGB), sub: "Yüksekse yeniden başlatın",
+                    MetricCard(title: t("İşlemci"), value: pct(s.cpu), sub: t("Anlık toplam kullanım"), level: Levels.cpu(s), fraction: s.cpu / 100)
+                    MetricCard(title: t("Bellek"), value: "\(gbs(s.memUsedGB)) / \(Int(s.memTotalGB.rounded())) GB",
+                               sub: t("Baskı: {0}, boş {1}", s.pressureText, pct(Double(s.memFreePct))), level: Levels.mem(s, c), fraction: s.memPct / 100)
+                    MetricCard(title: t("Takas (swap)"), value: gbs(s.swapUsedGB), sub: t("Yüksekse yeniden başlatın"),
                                level: Levels.swap(s, c), fraction: s.swapTotalGB > 0 ? s.swapUsedGB / s.swapTotalGB : 0)
-                    MetricCard(title: "Disk", value: "\(gbs(s.diskFreeGB)) boş", sub: "\(gbs(s.diskTotalGB)) diskin \(pct(s.diskFreePct)) boş",
+                    MetricCard(title: t("Disk"), value: t("{0} boş", gbs(s.diskFreeGB)), sub: t("{0} diskin {1} boş", gbs(s.diskTotalGB), pct(s.diskFreePct)),
                                level: Levels.disk(s, c), fraction: 1 - s.diskFreePct / 100)
                     MetricCard(title: "Chrome", value: mbs(s.chromeMB),
-                               sub: "\(s.chromeProcs) işlem" + (st.chromeTabs.map { ", \($0) sekme" } ?? ""),
+                               sub: t("{0} işlem", s.chromeProcs) + (st.chromeTabs.map { t(", {0} sekme", $0) } ?? ""),
                                level: Levels.chrome(s, c), fraction: min(1, s.chromeMB / 1024 / c.chromeGBMax))
-                    MetricCard(title: "Açık kalma süresi", value: "\(Int(s.uptimeDays)) gün", sub: "Hatırlatma eşiği \(Int(c.uptimeDaysMax)) gün",
+                    MetricCard(title: t("Açık kalma süresi"), value: t("{0} gün", Int(s.uptimeDays)), sub: t("Hatırlatma eşiği {0} gün", Int(c.uptimeDaysMax)),
                                level: Levels.uptime(s, c), fraction: nil)
                     if let b = s.batteryPct {
-                        MetricCard(title: "Pil", value: pct(Double(b)), sub: s.charging ? "Şarj oluyor" : "Pilden çalışıyor",
+                        MetricCard(title: t("Pil"), value: pct(Double(b)), sub: s.charging ? t("Şarj oluyor") : t("Pilden çalışıyor"),
                                    level: b < 15 && !s.charging ? 1 : 0, fraction: Double(b) / 100)
                     }
                 }
                 if let r = st.report {
-                    Box("Son tam tarama") {
+                    Box(t("Son tam tarama")) {
                         ForEach(r.lines) { l in
                             HStack(alignment: .top) {
                                 Circle().fill(levelColor(l.level)).frame(width: 9, height: 9).padding(.top, 5)
@@ -218,20 +231,20 @@ struct OverviewView: View {
                         }
                         if !r.recs.isEmpty {
                             Divider()
-                            Text("Öneriler").font(.subheadline.bold())
+                            Text(t("Öneriler")).font(.subheadline.bold())
                             ForEach(Array(r.recs.enumerated()), id: \.offset) { i, rec in Text("\(i + 1). \(rec)") }
                         }
                     }
                 }
                 HStack(alignment: .top, spacing: 14) {
-                    TopAppsBox(title: "En çok RAM kullananlar", apps: Array(s.apps.sorted { $0.memMB > $1.memMB }.prefix(6)), showMem: true)
-                    TopAppsBox(title: "En çok işlemci kullananlar", apps: Array(s.apps.sorted { $0.cpu > $1.cpu }.prefix(6)), showMem: false)
+                    TopAppsBox(title: t("En çok RAM kullananlar"), apps: Array(s.apps.sorted { $0.memMB > $1.memMB }.prefix(6)), showMem: true)
+                    TopAppsBox(title: t("En çok işlemci kullananlar"), apps: Array(s.apps.sorted { $0.cpu > $1.cpu }.prefix(6)), showMem: false)
                 }
                 HStack {
-                    Button { Actions.restart() } label: { Label("Yeniden Başlat…", systemImage: "arrow.clockwise") }
-                    Button { st.section = .cleanup } label: { Label("Temizliğe Git", systemImage: "trash") }
-                    Button { st.section = .updates } label: { Label("Güncellemeler", systemImage: "arrow.triangle.2.circlepath") }
-                    Button { st.section = .tasks } label: { Label("Özel Görevler", systemImage: "wrench.and.screwdriver") }
+                    Button { Actions.restart() } label: { Label(t("Yeniden Başlat…"), systemImage: "arrow.clockwise") }
+                    Button { st.section = .cleanup } label: { Label(t("Temizliğe Git"), systemImage: "trash") }
+                    Button { st.section = .updates } label: { Label(t("Güncellemeler"), systemImage: "arrow.triangle.2.circlepath") }
+                    Button { st.section = .tasks } label: { Label(t("Özel Görevler"), systemImage: "wrench.and.screwdriver") }
                 }
             }
             .padding(24)
@@ -246,28 +259,34 @@ struct SettingsView: View {
     @ObservedObject var st = AppState.shared
     var body: some View {
         Form {
-            Section("Uyarı eşikleri") {
-                Stepper("Tek uygulama işlemci sınırı: " + pct(st.config.cpuAppPct), value: $st.config.cpuAppPct, in: 30...400, step: 10)
-                Stepper("Bu kadar süre devam ederse uyar: \(Int(st.config.cpuSustainMin)) dk", value: $st.config.cpuSustainMin, in: 1...30)
-                Stepper("Boş bellek alt sınırı: " + pct(st.config.memFreePctMin), value: $st.config.memFreePctMin, in: 5...50, step: 5)
-                Stepper("Takas üst sınırı: " + gbs(st.config.swapGBMax), value: $st.config.swapGBMax, in: 1...12, step: 0.5)
-                Stepper("Chrome RAM üst sınırı: " + gbs(st.config.chromeGBMax), value: $st.config.chromeGBMax, in: 1...12, step: 0.5)
-                Stepper("Chrome sekme üst sınırı: \(Int(st.config.chromeTabsMax))", value: $st.config.chromeTabsMax, in: 5...200, step: 5)
-                Stepper("Disk boş alan alt sınırı: " + pct(st.config.diskFreePctMin), value: $st.config.diskFreePctMin, in: 5...50, step: 5)
-                Stepper("Yeniden başlatma hatırlatması: \(Int(st.config.uptimeDaysMax)) gün", value: $st.config.uptimeDaysMax, in: 3...60)
-                Stepper("Aynı uyarıyı tekrarlama aralığı: \(Int(st.config.cooldownMin)) dk", value: $st.config.cooldownMin, in: 10...720, step: 10)
-                Stepper("Ölçüm aralığı: \(Int(st.config.intervalSec)) sn", value: $st.config.intervalSec, in: 5...120, step: 5)
+            Section(t("Dil")) {
+                Picker(t("Uygulama dili"), selection: $st.config.language) {
+                    ForEach(Lang.allCases) { l in Text(l.title).tag(l.rawValue) }
+                }
+                .pickerStyle(.segmented)
             }
-            Section("Genel") {
-                Toggle("Bildirim gönder", isOn: $st.config.notificationsOn)
-                Toggle("Chrome sekme sayısını izle", isOn: $st.config.chromeTabCheck)
-                Toggle("Mac açılınca otomatik başlat", isOn: $st.config.launchAtLogin)
-                Button("Test bildirimi gönder") { Notifier.shared.send("MacBakım", "Bildirimler çalışıyor.") }
+            Section(t("Uyarı eşikleri")) {
+                Stepper(t("Tek uygulama işlemci sınırı: {0}", pct(st.config.cpuAppPct)), value: $st.config.cpuAppPct, in: 30...400, step: 10)
+                Stepper(t("Bu kadar süre devam ederse uyar: {0} dk", Int(st.config.cpuSustainMin)), value: $st.config.cpuSustainMin, in: 1...30)
+                Stepper(t("Boş bellek alt sınırı: {0}", pct(st.config.memFreePctMin)), value: $st.config.memFreePctMin, in: 5...50, step: 5)
+                Stepper(t("Takas üst sınırı: {0}", gbs(st.config.swapGBMax)), value: $st.config.swapGBMax, in: 1...12, step: 0.5)
+                Stepper(t("Chrome RAM üst sınırı: {0}", gbs(st.config.chromeGBMax)), value: $st.config.chromeGBMax, in: 1...12, step: 0.5)
+                Stepper(t("Chrome sekme üst sınırı: {0}", Int(st.config.chromeTabsMax)), value: $st.config.chromeTabsMax, in: 5...200, step: 5)
+                Stepper(t("Disk boş alan alt sınırı: {0}", pct(st.config.diskFreePctMin)), value: $st.config.diskFreePctMin, in: 5...50, step: 5)
+                Stepper(t("Yeniden başlatma hatırlatması: {0} gün", Int(st.config.uptimeDaysMax)), value: $st.config.uptimeDaysMax, in: 3...60)
+                Stepper(t("Aynı uyarıyı tekrarlama aralığı: {0} dk", Int(st.config.cooldownMin)), value: $st.config.cooldownMin, in: 10...720, step: 10)
+                Stepper(t("Ölçüm aralığı: {0} sn", Int(st.config.intervalSec)), value: $st.config.intervalSec, in: 5...120, step: 5)
             }
-            Section("Hakkında") {
-                LabeledContent("Sürüm", value: APP_VERSION + (IS_INTEL ? " (Intel)" : " (Apple Silicon)"))
-                LabeledContent("Son tam tarama", value: Store.read().lastFullScan.map { agoText($0) } ?? "Yapılmadı")
-                Button("Veri klasörünü Finder'da aç") { NSWorkspace.shared.open(Paths.support) }
+            Section(t("Genel")) {
+                Toggle(t("Bildirim gönder"), isOn: $st.config.notificationsOn)
+                Toggle(t("Chrome sekme sayısını izle"), isOn: $st.config.chromeTabCheck)
+                Toggle(t("Mac açılınca otomatik başlat"), isOn: $st.config.launchAtLogin)
+                Button(t("Test bildirimi gönder")) { Notifier.shared.send(APP_NAME, t("Bildirimler çalışıyor.")) }
+            }
+            Section(t("Hakkında")) {
+                LabeledContent(t("Sürüm"), value: APP_VERSION + (IS_INTEL ? " (Intel)" : " (Apple Silicon)"))
+                LabeledContent(t("Son tam tarama"), value: Store.read().lastFullScan.map { agoText($0) } ?? t("Yapılmadı"))
+                Button(t("Veri klasörünü Finder'da aç")) { NSWorkspace.shared.open(Paths.support) }
             }
         }
         .formStyle(.grouped)
@@ -300,22 +319,22 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Image(systemName: "leaf.fill").foregroundStyle(.green)
-                Text("MacBakım").font(.headline)
+                Text(APP_NAME).font(.headline)
                 Spacer()
-                Text(st.warnings.isEmpty ? "Her şey yolunda" : "\(st.warnings.count) uyarı").font(.caption.bold())
+                Text(st.warnings.isEmpty ? t("Her şey yolunda") : t("{0} uyarı", st.warnings.count)).font(.caption.bold())
                     .foregroundStyle(st.warnings.isEmpty ? Color.green : Color.orange)
             }
             Divider()
-            MiniRow(label: "İşlemci", value: pct(s.cpu), frac: s.cpu / 100, level: Levels.cpu(s))
-            MiniRow(label: "Bellek (\(s.pressureText.lowercased()))", value: "\(gbs(s.memUsedGB)) / \(Int(s.memTotalGB.rounded())) GB", frac: s.memPct / 100, level: Levels.mem(s, c))
-            MiniRow(label: "Takas", value: gbs(s.swapUsedGB), frac: s.swapTotalGB > 0 ? s.swapUsedGB / s.swapTotalGB : 0, level: Levels.swap(s, c))
-            MiniRow(label: "Disk boş", value: "\(gbs(s.diskFreeGB)) (\(pct(s.diskFreePct)))", frac: 1 - s.diskFreePct / 100, level: Levels.disk(s, c))
-            MiniRow(label: "Chrome", value: mbs(s.chromeMB) + (st.chromeTabs.map { ", \($0) sekme" } ?? ""),
+            MiniRow(label: t("İşlemci"), value: pct(s.cpu), frac: s.cpu / 100, level: Levels.cpu(s))
+            MiniRow(label: t("Bellek ({0})", s.pressureText), value: "\(gbs(s.memUsedGB)) / \(Int(s.memTotalGB.rounded())) GB", frac: s.memPct / 100, level: Levels.mem(s, c))
+            MiniRow(label: t("Takas"), value: gbs(s.swapUsedGB), frac: s.swapTotalGB > 0 ? s.swapUsedGB / s.swapTotalGB : 0, level: Levels.swap(s, c))
+            MiniRow(label: t("Disk boş"), value: "\(gbs(s.diskFreeGB)) (\(pct(s.diskFreePct)))", frac: 1 - s.diskFreePct / 100, level: Levels.disk(s, c))
+            MiniRow(label: "Chrome", value: mbs(s.chromeMB) + (st.chromeTabs.map { t(", {0} sekme", $0) } ?? ""),
                     frac: min(1, s.chromeMB / 1024 / c.chromeGBMax), level: Levels.chrome(s, c))
             HStack {
-                Text("Açık kalma süresi").font(.caption)
+                Text(t("Açık kalma süresi")).font(.caption)
                 Spacer()
-                Text("\(Int(s.uptimeDays)) gün").font(.caption.monospacedDigit()).foregroundStyle(levelColor(Levels.uptime(s, c)))
+                Text(t("{0} gün", Int(s.uptimeDays))).font(.caption.monospacedDigit()).foregroundStyle(levelColor(Levels.uptime(s, c)))
             }
             if !st.warnings.isEmpty {
                 Divider()
@@ -328,13 +347,14 @@ struct MenuView: View {
             }
             Divider()
             HStack {
-                Button("MacBakım'ı Aç") { (NSApp.delegate as? AppDelegate)?.showMainWindow(.overview) }.buttonStyle(.borderedProminent)
-                Button("Güncellemeler") { (NSApp.delegate as? AppDelegate)?.showMainWindow(.updates) }
+                Button(t("MacBakım'ı Aç")) { (NSApp.delegate as? AppDelegate)?.showMainWindow(.overview) }.buttonStyle(.borderedProminent)
+                Button(t("Güncellemeler")) { (NSApp.delegate as? AppDelegate)?.showMainWindow(.updates) }
                 Spacer()
-                Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }.help("MacBakım'dan çık")
+                Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }.help(t("MacBakım'dan çık"))
             }
         }
         .padding(14)
         .frame(width: 330)
+        .modifier(Localized(lang: st.config.language))
     }
 }

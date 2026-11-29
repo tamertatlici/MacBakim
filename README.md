@@ -2,6 +2,11 @@
 
 Tamer Tatlıcı için yazılmış, CleanMyMac benzeri Mac bakım ve izleme uygulaması.
 Apple Silicon (M1/M2/M3...) ve Intel Mac'lerde çalışır. macOS 13 Ventura veya daha yenisi gerekir.
+Arayüz dili: Türkçe, English, العربية (Ayarlar > Dil).
+
+> **English:** MacBakım is a Mac maintenance and monitoring app (similar to CleanMyMac) for Apple Silicon and Intel Macs, macOS 13+. Choose English in Settings > Language. To install, run `xcode-select --install` once, download this repo as ZIP, then run `zsh install.sh` inside the folder.
+>
+> **العربية:** MacBakım تطبيق لصيانة ومراقبة Mac (مشابه لـ CleanMyMac) لأجهزة Apple Silicon وIntel بنظام macOS 13 أو أحدث. اختر العربية من الإعدادات > اللغة. للتثبيت: شغّل `xcode-select --install` مرة واحدة، نزّل هذا المستودع كملف ZIP، ثم شغّل `zsh install.sh` داخل المجلد.
 
 ## Ne yapar
 - **Canlı izleme:** 20 saniyede bir işlemci, bellek baskısı, takas (swap), disk, Chrome RAM ve sekme sayısı, ısı, pil ve açık kalma süresini ölçer. Menü çubuğunda yaprak simgesi ve işlemci yüzdesi durur; sorun olunca turuncu uyarıya döner.
@@ -17,6 +22,7 @@ Apple Silicon (M1/M2/M3...) ve Intel Mac'lerde çalışır. macOS 13 Ventura vey
 - **Açılış servisleri:** arka planda çalışan üçüncü taraf servisleri tek tıkla kapatıp geri açar.
 - **Özel görevler:** Microsoft 365'i tamamen kaldırma, Adobe Acrobat otomatik güncellemesini durdurma veya geri açma, Chrome Bellek Tasarrufu, macOS güncellemesi, yeniden başlatma.
 - **Bekçilik:** yeni bir arka plan servisi kurulursa, Microsoft veya Adobe güncelleyicisi geri gelirse haber verir.
+- **Dil:** Türkçe, İngilizce ve Arapça. Arapça'da arayüz sağdan sola döner.
 
 ## Yeni bir Mac'e kurulum (Intel MacBook Air dahil)
 1. **Komut Satırı Araçları** (bir kez, ücretsiz): Terminal'i açın ve şunu yazın, açılan pencerede **Yükle**'ye basın:
@@ -71,4 +77,5 @@ security delete-keychain ~/Library/Application\ Support/MacBakim/.signing/macbak
 
 ## Geliştirici notları
 - Sadece Apple Command Line Tools ile derlenir (Xcode gerekmez). Bu yüzden SwiftUI `@State` makrosu kullanılmaz; ekran durumları `ObservableObject` modellerinde (Screens.swift) tutulur. `-swift-version 5` ile derlenir.
-- Kaynak dosyalar: Core (yollar, ayarlar, kabuk, bildirim), Metrics (ölçümler), Tools (temizlik, uygulamalar, açılış, Microsoft, Adobe), AppUpdates (güncelleme denetimi ve kurulum), Monitor (izleme, uyarılar, sağlık raporu), Views ve Screens (arayüz), App (uygulama ve komut satırı).
+- Çeviriler: metinler kodda Türkçe anahtar olarak `t("...")` ile yazılır, karşılıkları `tools/translations.py` içindedir. Değişiklikten sonra `python3 tools/gen_i18n.py` çalıştırın; eksik çeviri varsa durur ve `src/I18n.swift`'i yeniden üretir.
+- Kaynak dosyalar: I18n (diller ve çeviri tablosu), Core (yollar, ayarlar, kabuk, bildirim), Metrics (ölçümler), Tools (temizlik, uygulamalar, açılış, Microsoft, Adobe), AppUpdates (güncelleme denetimi ve kurulum), Monitor (izleme, uyarılar, sağlık raporu), Views ve Screens (arayüz), App (uygulama ve komut satırı).

@@ -42,8 +42,8 @@ enum Cleaner {
         // 1) Kurulum dosyaları
         for u in entries where ["pkg", "dmg", "mpkg"].contains(u.pathExtension.lowercased()) {
             let fresh = Date().timeIntervalSince(modDate(u)) < 14 * 86400
-            items.append(CleanItem(url: u, category: "Kurulum dosyası",
-                                   reason: fresh ? "Yeni indirilmiş. Henüz kurmadıysanız saklayın." : "Uygulama kurulduktan sonra gereksizdir, tekrar indirilebilir.",
+            items.append(CleanItem(url: u, category: t("Kurulum dosyası"),
+                                   reason: fresh ? t("Yeni indirilmiş. Henüz kurmadıysanız saklayın.") : t("Uygulama kurulduktan sonra gereksizdir, tekrar indirilebilir."),
                                    bytes: sizeMap[u.path] ?? 0, selected: !fresh))
         }
 
@@ -66,8 +66,8 @@ enum Cleaner {
                 let cnt = Int(Shell.run("find \(shq(f.path)) -type f ! -name .DS_Store | wc -l").out
                     .trimmingCharacters(in: .whitespacesAndNewlines)) ?? -1
                 if cnt == files.count {
-                    items.append(CleanItem(url: z, category: "Kopya arşiv",
-                                           reason: "\"\(f.lastPathComponent)\" klasöründe aynı \(cnt) dosya zaten açılmış.",
+                    items.append(CleanItem(url: z, category: t("Kopya arşiv"),
+                                           reason: t("\"{0}\" klasöründe aynı {1} dosya zaten açılmış.", f.lastPathComponent, cnt),
                                            bytes: sizeMap[z.path] ?? 0, selected: true))
                     break
                 }
@@ -82,7 +82,7 @@ enum Cleaner {
         for u in caches {
             let b = cacheSizes[u.path] ?? 0
             if b > 200 * 1_048_576 {
-                items.append(CleanItem(url: u, category: "Önbellek", reason: "Uygulama gerektiğinde kendiliğinden yeniden oluşturur.",
+                items.append(CleanItem(url: u, category: t("Önbellek"), reason: t("Uygulama gerektiğinde kendiliğinden yeniden oluşturur."),
                                        bytes: b, selected: true))
             }
         }
@@ -95,7 +95,7 @@ enum Cleaner {
             let m = modDate(u)
             if b > 500 * 1_048_576 && m < cutoff {
                 let months = Int(Date().timeIntervalSince(m) / (30 * 86400))
-                items.append(CleanItem(url: u, category: "Büyük ve eski", reason: "\(months) aydır değişmedi. Gerekip gerekmediğine siz karar verin.",
+                items.append(CleanItem(url: u, category: t("Büyük ve eski"), reason: t("{0} aydır değişmedi. Gerekip gerekmediğine siz karar verin.", months),
                                        bytes: b, selected: false))
             }
         }
@@ -203,7 +203,7 @@ enum Startup {
         ("com.zoom", "Zoom yardımcı servisi."),
         ("com.dropbox", "Dropbox servisi."),
     ]
-    static func describe(_ label: String) -> String { known.first { label.hasPrefix($0.0) }?.1 ?? "Üçüncü taraf arka plan servisi." }
+    static func describe(_ label: String) -> String { t(known.first { label.hasPrefix($0.0) }?.1 ?? "Üçüncü taraf arka plan servisi.") }
     static func vendor(_ label: String) -> String {
         let names = ["google": "Google", "grammarly": "Grammarly", "macpaw": "CleanMyMac", "adguard": "AdGuard",
                      "adobe": "Adobe", "microsoft": "Microsoft", "zoom": "Zoom", "dropbox": "Dropbox"]
@@ -276,7 +276,8 @@ enum Startup {
             exit 0
             """
         }
-        let r = Shell.runAsAdmin(script, prompt: "MacBakım, \(a.vendor) servisini \(enabled ? "açmak" : "kapatmak") için yönetici onayı istiyor.")
+        let r = Shell.runAsAdmin(script, prompt: enabled ? t("MacBakım, {0} servisini açmak için yönetici onayı istiyor.", a.vendor)
+                                                          : t("MacBakım, {0} servisini kapatmak için yönetici onayı istiyor.", a.vendor))
         if r.ok { Log.action("Sistem servisi \(enabled ? "açıldı" : "kapatıldı"): \(a.label)") }
         return r
     }
@@ -400,7 +401,7 @@ enum Adobe {
         done
         exit 0
         """
-        let r = Shell.runAsAdmin(script, prompt: "MacBakım, Adobe Acrobat otomatik güncellemesini durdurmak için yönetici onayı istiyor.")
+        let r = Shell.runAsAdmin(script, prompt: t("MacBakım, Adobe Acrobat otomatik güncellemesini durdurmak için yönetici onayı istiyor."))
         if r.ok { Store.update { $0.adobeDisabledAt = Date() }; Log.action("Adobe güncelleyicisi durduruldu") }
         return r
     }
@@ -419,7 +420,7 @@ enum Adobe {
         done
         exit 0
         """
-        let r = Shell.runAsAdmin(script, prompt: "MacBakım, Adobe Acrobat güncellemesini yeniden açmak için yönetici onayı istiyor.")
+        let r = Shell.runAsAdmin(script, prompt: t("MacBakım, Adobe Acrobat güncellemesini yeniden açmak için yönetici onayı istiyor."))
         if r.ok { Store.update { $0.adobeDisabledAt = nil }; Log.action("Adobe güncelleyicisi geri açıldı") }
         return r
     }
@@ -435,6 +436,13 @@ enum Updates {
             return String(line[r.upperBound...].split(separator: ",").first ?? "")
         }
         return titles.isEmpty ? "Kontrol edilemedi" : "Güncelleme var: " + titles.joined(separator: "; ")
+    }
+    /// Kayıtlı özet her zaman Türkçe anahtardır; ekranda seçili dile çevrilir.
+    static func hasUpdate(_ s: String) -> Bool { s.hasPrefix("Güncelleme var") }
+    static func display(_ s: String) -> String {
+        if s.isEmpty { return t("Henüz kontrol edilmedi") }
+        if s.hasPrefix("Güncelleme var: ") { return t("Güncelleme var: {0}", String(s.dropFirst("Güncelleme var: ".count))) }
+        return t(s)
     }
 }
 

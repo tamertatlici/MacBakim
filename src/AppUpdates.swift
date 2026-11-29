@@ -229,19 +229,19 @@ enum AppUpdates {
         switch a.source {
         case .appStore:
             DispatchQueue.main.async { Actions.openAppStoreUpdates() }
-            return "App Store güncellemeler sayfası açıldı, orada Güncelle'ye basın"
+            return t("App Store güncellemeler sayfası açıldı, orada Güncelle'ye basın")
         case .chrome:
             DispatchQueue.main.async { ChromeInfo.openPage("chrome://settings/help") }
-            return "Chrome güncellemeyi başlattı, bitince Yeniden Başlat'a basın"
+            return t("Chrome güncellemeyi başlattı, bitince Yeniden Başlat'a basın")
         case .sparkle:
             guard let dl = a.downloadURL else {
                 DispatchQueue.main.async { NSWorkspace.shared.open(a.url) }
-                return "Uygulama açıldı, kendi menüsünden güncelleyin"
+                return t("Uygulama açıldı, kendi menüsünden güncelleyin")
             }
             return SparkleInstaller.install(a, from: dl)
         default:
             DispatchQueue.main.async { NSWorkspace.shared.open(a.url) }
-            return "Uygulama açıldı"
+            return t("Uygulama açıldı")
         }
     }
 }
@@ -275,40 +275,40 @@ enum SparkleInstaller {
 
         // 1) İndir
         let file = work.appendingPathComponent("indirilen")
-        guard Net.download(url, to: file) else { return "İndirilemedi, internet bağlantısını kontrol edin" }
+        guard Net.download(url, to: file) else { return t("İndirilemedi, internet bağlantısını kontrol edin") }
 
         // 2) Aç (zip, tar veya dmg)
         let kind = Shell.exec("/usr/bin/file", ["-b", file.path]).out.lowercased()
         var mountPoint: String? = nil
         if kind.contains("zip archive") {
-            guard Shell.exec("/usr/bin/ditto", ["-x", "-k", file.path, extract.path]).code == 0 else { return "Arşiv açılamadı" }
+            guard Shell.exec("/usr/bin/ditto", ["-x", "-k", file.path, extract.path]).code == 0 else { return t("Arşiv açılamadı") }
         } else if kind.contains("gzip") || kind.contains("bzip2") || kind.contains("xz compressed") || kind.contains("tar archive") {
-            guard Shell.exec("/usr/bin/tar", ["-xf", file.path, "-C", extract.path]).code == 0 else { return "Arşiv açılamadı" }
+            guard Shell.exec("/usr/bin/tar", ["-xf", file.path, "-C", extract.path]).code == 0 else { return t("Arşiv açılamadı") }
         } else if kind.contains("xar archive") {
             DispatchQueue.main.async { NSWorkspace.shared.open(a.url) }
-            return "Bu güncelleme kurulum paketi olarak geliyor; uygulama açıldı, kendi menüsünden güncelleyin"
+            return t("Bu güncelleme kurulum paketi olarak geliyor; uygulama açıldı, kendi menüsünden güncelleyin")
         } else {
             let mp = work.appendingPathComponent("disk").path
             let r = Shell.exec("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mp, file.path])
-            guard r.code == 0 else { return "İndirilen dosya açılamadı" }
+            guard r.code == 0 else { return t("İndirilen dosya açılamadı") }
             mountPoint = mp
         }
         defer { if let mp = mountPoint { Shell.exec("/usr/bin/hdiutil", ["detach", "-force", mp]) } }
 
         let searchRoot = mountPoint.map { URL(fileURLWithPath: $0) } ?? extract
-        guard let found = findApp(in: searchRoot, bundleID: a.bundleID) else { return "İndirilen dosyada aynı uygulama bulunamadı" }
+        guard let found = findApp(in: searchRoot, bundleID: a.bundleID) else { return t("İndirilen dosyada aynı uygulama bulunamadı") }
         let staged = work.appendingPathComponent(a.url.lastPathComponent)
-        guard Shell.exec("/usr/bin/ditto", [found.path, staged.path]).code == 0 else { return "Yeni sürüm hazırlanamadı" }
+        guard Shell.exec("/usr/bin/ditto", [found.path, staged.path]).code == 0 else { return t("Yeni sürüm hazırlanamadı") }
 
         // 3) Güvenlik: imza geçerli mi, aynı geliştirici mi, Apple onaylı mı?
         guard Shell.exec("/usr/bin/codesign", ["--verify", "--deep", "--strict", staged.path]).code == 0 else {
-            return "İmza doğrulanamadı, güncelleme iptal edildi"
+            return t("İmza doğrulanamadı, güncelleme iptal edildi")
         }
         let oldTeam = teamID(a.url)
         let newTeam = teamID(staged)
-        if let o = oldTeam, o != newTeam { return "Geliştirici imzası eşleşmedi, güncelleme iptal edildi" }
+        if let o = oldTeam, o != newTeam { return t("Geliştirici imzası eşleşmedi, güncelleme iptal edildi") }
         guard Shell.exec("/usr/sbin/spctl", ["--assess", "--type", "execute", staged.path]).code == 0 else {
-            return "Apple onayı (notarization) doğrulanamadı, güncelleme iptal edildi"
+            return t("Apple onayı (notarization) doğrulanamadı, güncelleme iptal edildi")
         }
         let newVer = (Bundle(url: staged)?.infoDictionary?["CFBundleShortVersionString"] as? String) ?? (a.latest ?? "?")
 
@@ -322,7 +322,7 @@ enum SparkleInstaller {
                 Thread.sleep(forTimeInterval: 0.5); waited += 0.5
             }
             if NSRunningApplication.runningApplications(withBundleIdentifier: a.bundleID).contains(where: { !$0.isTerminated }) {
-                return "Uygulama kapanmadı; kaydedip kapatın, sonra tekrar deneyin"
+                return t("Uygulama kapanmadı; kaydedip kapatın, sonra tekrar deneyin")
             }
         }
 
@@ -332,14 +332,14 @@ enum SparkleInstaller {
             try fm.trashItem(at: a.url, resultingItemURL: &oldInTrash)
         } catch {
             if wasRunning { DispatchQueue.main.async { NSWorkspace.shared.open(a.url) } }
-            return "Bu uygulama yönetici izniyle kurulmuş; uygulamanın kendi menüsünden güncelleyin"
+            return t("Bu uygulama yönetici izniyle kurulmuş; uygulamanın kendi menüsünden güncelleyin")
         }
         if Shell.exec("/usr/bin/ditto", [staged.path, a.url.path]).code != 0 {
             if let back = oldInTrash as URL? { try? fm.moveItem(at: back, to: a.url) }
-            return "Kurulum tamamlanamadı, eski sürüm geri yüklendi"
+            return t("Kurulum tamamlanamadı, eski sürüm geri yüklendi")
         }
         Log.action("Güncellendi: \(a.name) \(a.installed) -> \(newVer)")
         if wasRunning { DispatchQueue.main.async { NSWorkspace.shared.open(a.url) } }
-        return "\(newVer) sürümüne güncellendi (eski sürüm Çöp Kutusu'nda)"
+        return t("{0} sürümüne güncellendi (eski sürüm Çöp Kutusu'nda)", newVer)
     }
 }

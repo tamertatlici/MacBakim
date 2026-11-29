@@ -10,14 +10,14 @@ struct AlertsView: View {
         let history = Log.tail(Paths.alertsLog, 200)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Header(title: "Uyarılar", sub: "MacBakım arka planda sürekli ölçer, aşırı yük olunca bildirim gönderir.")
+                Header(title: t("Uyarılar"), sub: t("MacBakım arka planda sürekli ölçer, aşırı yük olunca bildirim gönderir."))
                 if st.warnings.isEmpty {
-                    Label("Şu an aşırı yüklenme yok.", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.title3)
+                    Label(t("Şu an aşırı yüklenme yok."), systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.title3)
                 } else {
                     WarningsBox(warnings: st.warnings)
                 }
-                Box("Geçmiş") {
-                    if history.isEmpty { Text("Henüz uyarı kaydı yok.").foregroundStyle(.secondary) }
+                Box(t("Geçmiş")) {
+                    if history.isEmpty { Text(t("Henüz uyarı kaydı yok.")).foregroundStyle(.secondary) }
                     ForEach(Array(history.enumerated()), id: \.offset) { _, line in
                         Text(line).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
                     }
@@ -57,8 +57,8 @@ final class CleanupModel: ObservableObject {
             DispatchQueue.main.async {
                 self.busy = false
                 self.items.removeAll { r.done.contains($0.url) }
-                self.message = "\(r.done.count) öğe Çöp Kutusu'na taşındı (yaklaşık \(bytesStr(total)))."
-                    + (r.failed.isEmpty ? "" : " Taşınamayanlar: " + r.failed.map { ($0 as NSString).lastPathComponent }.joined(separator: ", "))
+                self.message = t("{0} öğe Çöp Kutusu'na taşındı (yaklaşık {1}).", r.done.count, bytesStr(total))
+                    + (r.failed.isEmpty ? "" : " " + t("Taşınamayanlar: {0}", r.failed.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")))
             }
         }
     }
@@ -66,7 +66,7 @@ final class CleanupModel: ObservableObject {
         DispatchQueue.global().async {
             let ok = Cleaner.emptyTrash()
             DispatchQueue.main.async {
-                self.message = ok ? "Çöp Kutusu boşaltıldı." : "Çöp Kutusu boşaltılamadı. Finder için izin vermeniz gerekebilir."
+                self.message = ok ? t("Çöp Kutusu boşaltıldı.") : t("Çöp Kutusu boşaltılamadı. Finder için izin vermeniz gerekebilir.")
             }
         }
     }
@@ -77,12 +77,12 @@ struct CleanupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Header(title: "Temizlik", sub: "Hiçbir şey silinmez, Çöp Kutusu'na taşınır. Boşaltana kadar geri alabilirsiniz.")
+                Header(title: t("Temizlik"), sub: t("Hiçbir şey silinmez, Çöp Kutusu'na taşınır. Boşaltana kadar geri alabilirsiniz."))
                 Spacer()
                 if m.busy { ProgressView().controlSize(.small) }
-                Button { m.scan() } label: { Label("Yeniden Tara", systemImage: "magnifyingglass") }.disabled(m.busy)
+                Button { m.scan() } label: { Label(t("Yeniden Tara"), systemImage: "magnifyingglass") }.disabled(m.busy)
             }
-            if m.scanned && m.items.isEmpty { Text("Temizlenecek önemli bir şey bulunamadı.").foregroundStyle(.secondary) }
+            if m.scanned && m.items.isEmpty { Text(t("Temizlenecek önemli bir şey bulunamadı.")).foregroundStyle(.secondary) }
             List {
                 ForEach($m.items) { $it in
                     HStack(alignment: .top, spacing: 10) {
@@ -95,30 +95,30 @@ struct CleanupView: View {
                         Spacer()
                         Text(bytesStr(it.bytes)).monospacedDigit()
                         Button { NSWorkspace.shared.activateFileViewerSelecting([it.url]) } label: { Image(systemName: "magnifyingglass.circle") }
-                            .buttonStyle(.borderless).help("Finder'da göster")
+                            .buttonStyle(.borderless).help(t("Finder'da göster"))
                     }
                     .padding(.vertical, 3)
                 }
             }
             .frame(minHeight: 300)
             HStack {
-                Text("Seçili: \(m.selected.count) öğe, \(bytesStr(m.selectedBytes))").font(.headline)
+                Text(t("Seçili: {0} öğe, {1}", m.selected.count, bytesStr(m.selectedBytes))).font(.headline)
                 Spacer()
-                Button("Çöp Kutusu'nu Boşalt…") { m.confirmEmpty = true }
-                Button("Seçilenleri Çöp Kutusu'na Taşı") { m.confirmTrash = true }
+                Button(t("Çöp Kutusu'nu Boşalt…")) { m.confirmEmpty = true }
+                Button(t("Seçilenleri Çöp Kutusu'na Taşı")) { m.confirmTrash = true }
                     .buttonStyle(.borderedProminent).disabled(m.selected.isEmpty || m.busy)
             }
             if !m.message.isEmpty { Text(m.message).foregroundStyle(.secondary) }
         }
         .padding(24)
-        .alert("Seçilen \(m.selected.count) öğe Çöp Kutusu'na taşınsın mı?", isPresented: $m.confirmTrash) {
-            Button("Taşı", role: .destructive) { m.trash() }
-            Button("Vazgeç", role: .cancel) {}
-        } message: { Text("Toplam \(bytesStr(m.selectedBytes)). Çöp Kutusu'nu boşaltana kadar geri alabilirsiniz.") }
-        .alert("Çöp Kutusu kalıcı olarak boşaltılsın mı?", isPresented: $m.confirmEmpty) {
-            Button("Boşalt", role: .destructive) { m.emptyTrash() }
-            Button("Vazgeç", role: .cancel) {}
-        } message: { Text("Bu işlem geri alınamaz. Çöp Kutusu'ndaki her şey silinir.") }
+        .alert(t("Seçilen {0} öğe Çöp Kutusu'na taşınsın mı?", m.selected.count), isPresented: $m.confirmTrash) {
+            Button(t("Taşı"), role: .destructive) { m.trash() }
+            Button(t("Vazgeç"), role: .cancel) {}
+        } message: { Text(t("Toplam {0}. Çöp Kutusu'nu boşaltana kadar geri alabilirsiniz.", bytesStr(m.selectedBytes))) }
+        .alert(t("Çöp Kutusu kalıcı olarak boşaltılsın mı?"), isPresented: $m.confirmEmpty) {
+            Button(t("Boşalt"), role: .destructive) { m.emptyTrash() }
+            Button(t("Vazgeç"), role: .cancel) {}
+        } message: { Text(t("Bu işlem geri alınamaz. Çöp Kutusu'ndaki her şey silinir.")) }
         .onAppear { if !m.scanned { m.scan() } }
     }
 }
@@ -131,7 +131,7 @@ final class UpdatesModel: ObservableObject {
     @Published var scanned = false
     @Published var working: String? = nil
     @Published var message = ""
-    @Published var macOS = Store.read().updateSummary ?? "Henüz kontrol edilmedi"
+    @Published var macOS = Store.read().updateSummary ?? ""
     var pending: [AppUpdate] { items.filter { $0.hasUpdate } }
     var pendingCount: Int { scanned ? pending.count : (Store.read().appUpdatesPending?.count ?? 0) }
 
@@ -166,25 +166,25 @@ final class UpdatesModel: ObservableObject {
 
     func updateAll() {
         let list = pending
-        guard !list.isEmpty || macOS.hasPrefix("Güncelleme var") else { return }
+        guard !list.isEmpty || Updates.hasUpdate(macOS) else { return }
         working = "all"
         let mac = macOS
         DispatchQueue.global(qos: .userInitiated).async {
             var lines: [String] = []
             if list.contains(where: { $0.source == .appStore }) {
                 DispatchQueue.main.async { Actions.openAppStoreUpdates() }
-                lines.append("App Store açıldı: orada Tümünü Güncelle'ye basın.")
+                lines.append(t("App Store açıldı: orada Tümünü Güncelle'ye basın."))
             }
             if list.contains(where: { $0.source == .chrome }) {
                 DispatchQueue.main.async { ChromeInfo.openPage("chrome://settings/help") }
-                lines.append("Chrome güncellemeyi başlattı.")
+                lines.append(t("Chrome güncellemeyi başlattı."))
             }
             for a in list where a.source != .appStore && a.source != .chrome {
                 lines.append("\(a.name): \(AppUpdates.update(a))")
             }
-            if mac.hasPrefix("Güncelleme var") {
+            if Updates.hasUpdate(mac) {
                 DispatchQueue.main.async { Actions.openSoftwareUpdate() }
-                lines.append("macOS güncellemesi için Yazılım Güncelleme açıldı.")
+                lines.append(t("macOS güncellemesi için Yazılım Güncelleme açıldı."))
             }
             DispatchQueue.main.async {
                 self.working = nil
@@ -201,36 +201,36 @@ struct UpdatesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Header(title: "Uygulama Güncellemeleri", sub: "Yüklü uygulamaların güncel olup olmadığı. MacBakım her gün kendisi de kontrol eder.")
+                Header(title: t("Uygulama Güncellemeleri"), sub: t("Yüklü uygulamaların güncel olup olmadığı. MacBakım her gün kendisi de kontrol eder."))
                 Spacer()
                 if m.busy || m.working != nil { ProgressView().controlSize(.small) }
-                Button { m.scan() } label: { Label("Yeniden Kontrol Et", systemImage: "arrow.clockwise") }.disabled(m.busy || m.working != nil)
-                Button { m.updateAll() } label: { Label("Tümünü Güncelle", systemImage: "arrow.down.circle.fill") }
+                Button { m.scan() } label: { Label(t("Yeniden Kontrol Et"), systemImage: "arrow.clockwise") }.disabled(m.busy || m.working != nil)
+                Button { m.updateAll() } label: { Label(t("Tümünü Güncelle"), systemImage: "arrow.down.circle.fill") }
                     .buttonStyle(.borderedProminent)
-                    .disabled(m.busy || m.working != nil || (m.pending.isEmpty && !m.macOS.hasPrefix("Güncelleme var")))
+                    .disabled(m.busy || m.working != nil || (m.pending.isEmpty && !Updates.hasUpdate(m.macOS)))
             }
             HStack(spacing: 8) {
                 Image(systemName: "applelogo")
-                Text("macOS: \(m.macOS)").font(.callout)
+                Text("macOS: \(Updates.display(m.macOS))").font(.callout)
                 Spacer()
-                Text("\(m.pending.count) uygulamada güncelleme var").font(.callout.bold())
+                Text(t("{0} uygulamada güncelleme var", m.pending.count)).font(.callout.bold())
                     .foregroundStyle(m.pending.isEmpty ? Color.green : Color.orange)
             }
-            if m.busy && !m.scanned { Text("Uygulamalar kontrol ediliyor, birkaç saniye sürebilir…").foregroundStyle(.secondary) }
+            if m.busy && !m.scanned { Text(t("Uygulamalar kontrol ediliyor, birkaç saniye sürebilir…")).foregroundStyle(.secondary) }
             List(m.items) { a in
                 HStack(spacing: 10) {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: a.url.path)).resizable().frame(width: 30, height: 30)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a.name).font(.headline)
-                        Text("\(a.source.rawValue) · \(a.note)").font(.caption).foregroundStyle(.secondary)
+                        Text("\(t(a.source.rawValue)) · \(t(a.note))").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text("Yüklü: \(a.installed)").font(.caption.monospacedDigit())
-                        if let l = a.latest { Text("Son sürüm: \(l)").font(.caption.monospacedDigit()).foregroundStyle(color(a)) }
+                        Text(t("Yüklü: {0}", a.installed)).font(.caption.monospacedDigit())
+                        if let l = a.latest { Text(t("Son sürüm: {0}", l)).font(.caption.monospacedDigit()).foregroundStyle(color(a)) }
                     }
                     if a.hasUpdate {
-                        Button(m.working == a.id ? "Güncelleniyor…" : "Güncelle") { m.update(a) }
+                        Button(m.working == a.id ? t("Güncelleniyor…") : t("Güncelle")) { m.update(a) }
                             .buttonStyle(.borderedProminent).disabled(m.working != nil)
                     } else if a.latest != nil {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
@@ -266,8 +266,8 @@ final class AppsModel: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async {
             let r = Cleaner.trash([a.url])
             DispatchQueue.main.async {
-                if r.done.isEmpty { self.message = "\(a.name) taşınamadı." }
-                else { self.message = "\(a.name) Çöp Kutusu'na taşındı."; self.apps.removeAll { $0.id == a.id } }
+                if r.done.isEmpty { self.message = t("{0} taşınamadı.", a.name) }
+                else { self.message = t("{0} Çöp Kutusu'na taşındı.", a.name); self.apps.removeAll { $0.id == a.id } }
             }
         }
     }
@@ -278,33 +278,33 @@ struct AppsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Header(title: "Unutulan Uygulamalar", sub: "90 gündür açılmamış uygulamalar. Kaldırdıklarınız Çöp Kutusu'na gider.")
+                Header(title: t("Unutulan Uygulamalar"), sub: t("90 gündür açılmamış uygulamalar. Kaldırdıklarınız Çöp Kutusu'na gider."))
                 Spacer()
                 if m.busy { ProgressView().controlSize(.small) }
-                Button { m.scan() } label: { Label("Yeniden Tara", systemImage: "magnifyingglass") }.disabled(m.busy)
+                Button { m.scan() } label: { Label(t("Yeniden Tara"), systemImage: "magnifyingglass") }.disabled(m.busy)
             }
-            if m.scanned && m.apps.isEmpty { Text("Unutulmuş uygulama yok.").foregroundStyle(.secondary) }
+            if m.scanned && m.apps.isEmpty { Text(t("Unutulmuş uygulama yok.")).foregroundStyle(.secondary) }
             List(m.apps) { a in
                 HStack(spacing: 10) {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: a.url.path)).resizable().frame(width: 32, height: 32)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a.name).font(.headline)
-                        Text("Son kullanım: \(agoText(a.lastUsed))").font(.caption).foregroundStyle(.secondary)
+                        Text(t("Son kullanım: {0}", agoText(a.lastUsed))).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Text(bytesStr(a.bytes)).monospacedDigit()
-                    Button("Kaldır…") { m.pending = a }
+                    Button(t("Kaldır…")) { m.pending = a }
                 }
                 .padding(.vertical, 2)
             }
             if !m.message.isEmpty { Text(m.message).foregroundStyle(.secondary) }
         }
         .padding(24)
-        .alert("Uygulama Çöp Kutusu'na taşınsın mı?",
+        .alert(t("Uygulama Çöp Kutusu'na taşınsın mı?"),
                isPresented: Binding(get: { m.pending != nil }, set: { if !$0 { m.pending = nil } }), presenting: m.pending) { a in
-            Button("Kaldır", role: .destructive) { m.remove(a) }
-            Button("Vazgeç", role: .cancel) {}
-        } message: { a in Text("\(a.name) (\(bytesStr(a.bytes))). Gerekirse sistem şifrenizi isteyebilir.") }
+            Button(t("Kaldır"), role: .destructive) { m.remove(a) }
+            Button(t("Vazgeç"), role: .cancel) {}
+        } message: { a in Text(t("{0} ({1}). Gerekirse sistem şifrenizi isteyebilir.", a.name, bytesStr(a.bytes))) }
         .onAppear { if !m.scanned { m.scan() } }
     }
 }
@@ -316,12 +316,13 @@ final class StartupModel: ObservableObject {
     @Published var message = ""
     func load() { items = Startup.scan() }
     func toggle(_ a: AgentItem) {
+        let done = a.disabled ? t("{0} servisi geri açıldı.", a.vendor) : t("{0} servisi kapatıldı.", a.vendor)
         if a.isSystem {
             let r = Startup.setSystem(a, enabled: a.disabled)
-            message = r.ok ? "\(a.vendor) servisi \(a.disabled ? "geri açıldı" : "kapatıldı")." : r.out
+            message = r.ok ? done : r.out
         } else {
             let e = Startup.setUser(a, enabled: a.disabled)
-            message = e ?? "\(a.vendor) servisi \(a.disabled ? "geri açıldı" : "kapatıldı")."
+            message = e ?? done
         }
         load()
     }
@@ -332,9 +333,9 @@ struct StartupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Header(title: "Açılış Servisleri", sub: "Mac açılınca arka planda çalışan üçüncü taraf servisler. Kapattıklarınız saklanır, geri açabilirsiniz.")
+                Header(title: t("Açılış Servisleri"), sub: t("Mac açılınca arka planda çalışan üçüncü taraf servisler. Kapattıklarınız saklanır, geri açabilirsiniz."))
                 Spacer()
-                Button("Sistem Ayarları'nda Aç") { Actions.openLoginItems() }
+                Button(t("Sistem Ayarları'nda Aç")) { Actions.openLoginItems() }
                 Button { m.load() } label: { Image(systemName: "arrow.clockwise") }
             }
             List(m.items) { a in
@@ -344,10 +345,10 @@ struct StartupView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a.vendor).font(.headline)
                         Text(Startup.describe(a.label)).font(.callout)
-                        Text("\(a.label) · \(a.scope)\(a.isSystem ? " · yönetici onayı gerekir" : "")").font(.caption).foregroundStyle(.secondary)
+                        Text("\(a.label) · \(t(a.scope))" + (a.isSystem ? " · " + t("yönetici onayı gerekir") : "")).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button(a.disabled ? "Geri Aç" : "Kapat") { m.toggle(a) }
+                    Button(a.disabled ? t("Geri Aç") : t("Kapat")) { m.toggle(a) }
                 }
                 .padding(.vertical, 2)
             }
@@ -368,17 +369,17 @@ final class TasksModel: ObservableObject {
     @Published var adobeActive = true
     @Published var adobeInstalled = true
     @Published var memSaver: Bool? = nil
-    @Published var updateText = "Henüz kontrol edilmedi"
+    @Published var updateText = ""
     @Published var checking = false
     @Published var message = ""
 
     var msStatus: String {
-        guard let p = msPlan else { return "Kontrol ediliyor…" }
-        return p.isEmpty ? "Tamamen kaldırıldı" : "\(p.count) kalıntı var"
+        guard let p = msPlan else { return t("Kontrol ediliyor…") }
+        return p.isEmpty ? t("Tamamen kaldırıldı") : t("{0} kalıntı var", p.count)
     }
 
     func reload() {
-        updateText = Store.read().updateSummary ?? "Henüz kontrol edilmedi"
+        updateText = Store.read().updateSummary ?? ""
         memSaver = ChromeInfo.memorySaverOn()
         DispatchQueue.global(qos: .userInitiated).async {
             let p = Microsoft.plan()
@@ -390,7 +391,7 @@ final class TasksModel: ObservableObject {
 
     func adobe(enable: Bool) {
         let r = enable ? Adobe.restore() : Adobe.disable()
-        message = r.ok ? (enable ? "Adobe güncellemeleri geri açıldı." : "Adobe otomatik güncellemesi durduruldu.") : r.out
+        message = r.ok ? (enable ? t("Adobe güncellemeleri geri açıldı.") : t("Adobe otomatik güncellemesi durduruldu.")) : r.out
         reload()
     }
 
@@ -411,16 +412,16 @@ final class TasksModel: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async {
             let r = Microsoft.removeUser(plan)
             DispatchQueue.main.async {
-                var msg = "\(r.done) kullanıcı öğesi Çöp Kutusu'na taşındı."
+                var msg = t("{0} kullanıcı öğesi Çöp Kutusu'na taşındı.", r.done)
                 if !plan.system.isEmpty || !plan.receipts.isEmpty || !r.failed.isEmpty {
                     let a = Shell.runAsAdmin(Microsoft.adminScript(plan, extra: r.failed),
-                                             prompt: "MacBakım, Microsoft 365 sistem dosyalarını kaldırmak için yönetici onayı istiyor.")
-                    msg += a.ok ? " Uygulamalar, sistem dosyaları ve kurulum kayıtları da kaldırıldı." : " Sistem dosyaları kaldırılamadı: \(a.out)"
+                                             prompt: t("MacBakım, Microsoft 365 sistem dosyalarını kaldırmak için yönetici onayı istiyor."))
+                    msg += " " + (a.ok ? t("Uygulamalar, sistem dosyaları ve kurulum kayıtları da kaldırıldı.") : t("Sistem dosyaları kaldırılamadı: {0}", a.out))
                     if a.ok { Store.update { $0.microsoftRemovedAt = Date() } }
                 } else {
                     Store.update { $0.microsoftRemovedAt = Date() }
                 }
-                Log.action("Microsoft 365 kaldırma: \(msg)")
+                Log.action("Microsoft 365: \(msg)")
                 self.msLog = msg
                 self.message = msg
                 self.msRunning = false
@@ -436,48 +437,48 @@ struct TasksView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Header(title: "Özel Görevler", sub: "Tamer için hazırlanmış bakım işleri.")
+                Header(title: t("Özel Görevler"), sub: t("Tamer için hazırlanmış bakım işleri."))
                 TaskCard(icon: "xmark.bin", title: "Microsoft 365", status: m.msStatus, ok: m.msPlan?.isEmpty ?? false) {
-                    Text("Office uygulamalarını, Teams'i, Microsoft AutoUpdate'i ve tüm kalıntıları kaldırır. Böylece güncelleme isteği de kalmaz. Belgeleriniz silinmez, her şey önce Çöp Kutusu'na gider.")
+                    Text(t("Office uygulamalarını, Teams'i, Microsoft AutoUpdate'i ve tüm kalıntıları kaldırır. Böylece güncelleme isteği de kalmaz. Belgeleriniz silinmez, her şey önce Çöp Kutusu'na gider."))
                         .font(.callout).foregroundStyle(.secondary)
-                    Button("Planı Göster ve Kaldır…") { m.openMS() }.buttonStyle(.borderedProminent).disabled(m.msPlan == nil)
+                    Button(t("Planı Göster ve Kaldır…")) { m.openMS() }.buttonStyle(.borderedProminent).disabled(m.msPlan == nil)
                 }
-                TaskCard(icon: "doc.richtext", title: "Adobe Acrobat güncellemeleri",
-                         status: !m.adobeInstalled ? "Acrobat kurulu değil" : (m.adobeActive ? "Otomatik güncelleme açık" : "Durduruldu"),
+                TaskCard(icon: "doc.richtext", title: t("Adobe Acrobat güncellemeleri"),
+                         status: !m.adobeInstalled ? t("Acrobat kurulu değil") : (m.adobeActive ? t("Otomatik güncelleme açık") : t("Durduruldu")),
                          ok: !m.adobeActive) {
-                    Text("Acrobat'ın arka planda çalışan güncelleyicisini (ARMDC) kapatır ve Acrobat içindeki güncelleme denetimini kilitler. Acrobat çalışmaya devam eder. İstediğiniz zaman geri açabilirsiniz.")
+                    Text(t("Acrobat'ın arka planda çalışan güncelleyicisini (ARMDC) kapatır ve Acrobat içindeki güncelleme denetimini kilitler. Acrobat çalışmaya devam eder. İstediğiniz zaman geri açabilirsiniz."))
                         .font(.callout).foregroundStyle(.secondary)
                     if m.adobeActive {
-                        Button("Güncellemeyi Durdur") { m.adobe(enable: false) }.buttonStyle(.borderedProminent)
+                        Button(t("Güncellemeyi Durdur")) { m.adobe(enable: false) }.buttonStyle(.borderedProminent)
                     } else {
-                        Button("Güncellemeyi Geri Aç") { m.adobe(enable: true) }
+                        Button(t("Güncellemeyi Geri Aç")) { m.adobe(enable: true) }
                     }
                 }
                 TaskCard(icon: "globe", title: "Chrome",
-                         status: m.memSaver == true ? "Bellek Tasarrufu açık" : (m.memSaver == false ? "Bellek Tasarrufu kapalı" : "Ayar sayfasından kontrol edin"),
+                         status: m.memSaver == true ? t("Bellek Tasarrufu açık") : (m.memSaver == false ? t("Bellek Tasarrufu kapalı") : t("Ayar sayfasından kontrol edin")),
                          ok: m.memSaver == true) {
-                    Text("Şu an \(mbs(st.snap.chromeMB)) RAM, \(st.snap.chromeProcs) işlem" + (st.chromeTabs.map { ", \($0) sekme" } ?? "")
-                         + ". Bellek Tasarrufu açıkken Chrome kullanmadığınız sekmeleri uyutur. Ayar sayfasında \"Maksimum\" seçerseniz en çok tasarruf edilir.")
+                    Text(t("Şu an {0} RAM, {1} işlem", mbs(st.snap.chromeMB), st.snap.chromeProcs) + (st.chromeTabs.map { t(", {0} sekme", $0) } ?? "")
+                         + ". " + t("Bellek Tasarrufu açıkken Chrome kullanmadığınız sekmeleri uyutur. Ayar sayfasında \"Maksimum\" seçerseniz en çok tasarruf edilir."))
                         .font(.callout).foregroundStyle(.secondary)
-                    Button("Chrome Performans Ayarlarını Aç") { ChromeInfo.openPerformanceSettings() }
+                    Button(t("Chrome Performans Ayarlarını Aç")) { ChromeInfo.openPerformanceSettings() }
                 }
-                TaskCard(icon: "arrow.down.circle", title: "macOS güncellemeleri", status: m.updateText, ok: m.updateText == "macOS güncel") {
+                TaskCard(icon: "arrow.down.circle", title: t("macOS güncellemeleri"), status: Updates.display(m.updateText), ok: m.updateText == "macOS güncel") {
                     HStack {
-                        Button(m.checking ? "Kontrol ediliyor…" : "Şimdi Kontrol Et") { m.checkUpdates() }.disabled(m.checking)
-                        Button("Yazılım Güncelleme'yi Aç") { Actions.openSoftwareUpdate() }
+                        Button(m.checking ? t("Kontrol ediliyor…") : t("Şimdi Kontrol Et")) { m.checkUpdates() }.disabled(m.checking)
+                        Button(t("Yazılım Güncelleme'yi Aç")) { Actions.openSoftwareUpdate() }
                     }
                 }
-                TaskCard(icon: "arrow.clockwise", title: "Yeniden başlatma", status: "\(Int(st.snap.uptimeDays)) gündür açık",
+                TaskCard(icon: "arrow.clockwise", title: t("Yeniden başlatma"), status: t("{0} gündür açık", Int(st.snap.uptimeDays)),
                          ok: st.snap.uptimeDays <= st.config.uptimeDaysMax) {
-                    Text("Takas alanında \(gbs(st.snap.swapUsedGB)) var. Yeniden başlatmak belleği temizler ve bekleyen güncellemeleri uygular.")
+                    Text(t("Takas alanında {0} var. Yeniden başlatmak belleği temizler ve bekleyen güncellemeleri uygular.", gbs(st.snap.swapUsedGB)))
                         .font(.callout).foregroundStyle(.secondary)
-                    Button("Yeniden Başlat…") { Actions.restart() }
+                    Button(t("Yeniden Başlat…")) { Actions.restart() }
                 }
                 if !m.message.isEmpty { Text(m.message).font(.callout.bold()) }
             }
             .padding(24)
         }
-        .sheet(isPresented: $m.showMS) { MSPlanSheet() }
+        .sheet(isPresented: $m.showMS) { MSPlanSheet().modifier(Localized(lang: AppState.shared.config.language)) }
         .onAppear { m.reload() }
     }
 }
@@ -487,23 +488,23 @@ struct MSPlanSheet: View {
     var body: some View {
         let plan = m.msPlan ?? MSPlan()
         VStack(alignment: .leading, spacing: 12) {
-            Text("Microsoft 365'i Tamamen Kaldır").font(.title2.bold())
+            Text(t("Microsoft 365'i Tamamen Kaldır")).font(.title2.bold())
             if plan.isEmpty {
-                Label("Microsoft 365'ten geriye bir şey kalmamış.", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                Label(t("Microsoft 365'ten geriye bir şey kalmamış."), systemImage: "checkmark.seal.fill").foregroundStyle(.green)
             } else {
-                Text("Aşağıdakiler Çöp Kutusu'na taşınacak. Sistem dosyaları için macOS yönetici şifrenizi isteyecek. İndirilenler ve Masaüstü'ndeki belgeleriniz etkilenmez.")
+                Text(t("Aşağıdakiler Çöp Kutusu'na taşınacak. Sistem dosyaları için macOS yönetici şifrenizi isteyecek. İndirilenler ve Masaüstü'ndeki belgeleriniz etkilenmez."))
                     .font(.callout).foregroundStyle(.secondary)
                 List {
                     if !plan.running.isEmpty {
-                        Section("Kapatılacak uygulamalar") { ForEach(plan.running, id: \.self) { Text($0) } }
+                        Section(t("Kapatılacak uygulamalar")) { ForEach(plan.running, id: \.self) { Text($0) } }
                     }
-                    Section("Uygulamalar ve sistem dosyaları (\(plan.system.count))") {
+                    Section(t("Uygulamalar ve sistem dosyaları ({0})", plan.system.count)) {
                         ForEach(plan.system, id: \.self) { Text(tilde($0)).font(.caption.monospaced()) }
                     }
-                    Section("Kullanıcı kalıntıları (\(plan.user.count))") {
+                    Section(t("Kullanıcı kalıntıları ({0})", plan.user.count)) {
                         ForEach(plan.user, id: \.self) { Text(tilde($0)).font(.caption.monospaced()) }
                     }
-                    Section("Kurulum kayıtları (\(plan.receipts.count))") {
+                    Section(t("Kurulum kayıtları ({0})", plan.receipts.count)) {
                         ForEach(plan.receipts, id: \.self) { Text($0).font(.caption.monospaced()) }
                     }
                 }
@@ -512,9 +513,9 @@ struct MSPlanSheet: View {
             if !m.msLog.isEmpty { Text(m.msLog).font(.callout.bold()) }
             HStack {
                 Spacer()
-                Button("Kapat") { m.showMS = false }
+                Button(t("Kapat")) { m.showMS = false }
                 if !plan.isEmpty && m.msLog.isEmpty {
-                    Button(m.msRunning ? "Kaldırılıyor…" : "Kaldır") { m.runMS() }
+                    Button(m.msRunning ? t("Kaldırılıyor…") : t("Kaldır")) { m.runMS() }
                         .buttonStyle(.borderedProminent).tint(.red).disabled(m.msRunning)
                 }
             }

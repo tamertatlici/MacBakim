@@ -32,7 +32,7 @@ struct Snapshot {
     var chromeProcs: Int { chromeApps.reduce(0) { $0 + $1.procs } }
     var diskFreePct: Double { diskTotalGB > 0 ? diskFreeGB / diskTotalGB * 100 : 100 }
     var memPct: Double { memTotalGB > 0 ? memUsedGB / memTotalGB * 100 : 0 }
-    var pressureText: String { pressure >= 4 ? "Kritik" : (pressure >= 2 ? "Yüksek" : "Normal") }
+    var pressureText: String { pressure >= 4 ? t("Kritik") : (pressure >= 2 ? t("Yüksek") : t("Normal")) }
 }
 
 final class Sampler {

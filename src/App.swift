@@ -75,7 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         b.image = img
         b.contentTintColor = warn ? .systemOrange : nil
         b.title = " " + pct(s.cpu)
-        b.toolTip = "MacBakım: işlemci \(pct(s.cpu)), bellek \(gbs(s.memUsedGB)), takas \(gbs(s.swapUsedGB))" + (warn ? "\n\(w.count) uyarı" : "")
+        b.toolTip = t("MacBakım: işlemci {0}, bellek {1}, takas {2}", pct(s.cpu), gbs(s.memUsedGB), gbs(s.swapUsedGB)) + (warn ? "\n" + t("{0} uyarı", w.count) : "")
     }
 
     @objc func togglePopover(_ sender: Any?) {
@@ -123,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 // MARK: - Komut satırı (aylık denetim ve otomasyon için)
 enum CLI {
     static func run(_ args: [String]) {
+        Lang.current = Lang(rawValue: ProcessInfo.processInfo.environment["MACBAKIM_LANG"] ?? Config.load().language) ?? .tr
         let cmd = args.first ?? "help"
         switch cmd {
         case "report":

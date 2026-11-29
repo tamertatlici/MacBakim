@@ -9,6 +9,7 @@ struct Warn: Identifiable, Hashable {
     let advice: String
 }
 
+/// Ham değerler Türkçe anahtardır; ekranda t(rawValue) ile seçili dile çevrilir.
 enum Pane: String, CaseIterable, Identifiable {
     case overview = "Genel Bakış"
     case alerts = "Uyarılar"
@@ -70,6 +71,10 @@ final class AppState: ObservableObject {
     private var bag = Set<AnyCancellable>()
     static let ignoredCPU: Set<String> = ["kernel_task", "WindowServer", "MacBakim", "launchd"]
 
+    init() {
+        Lang.current = Lang(rawValue: config.language) ?? .tr
+    }
+
     func start() {
         Store.update { s in if s.installedAt == nil { s.installedAt = Date() } }
         queue.async {
@@ -82,8 +87,30 @@ final class AppState: ObservableObject {
             .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.saveConfig() }
             .store(in: &bag)
+        $config.map { $0.language }.removeDuplicates().dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] l in self?.languageChanged(l) }
+            .store(in: &bag)
         refresh()
         reschedule()
+    }
+
+    /// Dil değişince metinleri yeni dilde yeniden üretir.
+    func languageChanged(_ l: String) {
+        Lang.current = Lang(rawValue: l) ?? .tr
+        evaluate()
+        watchQueue.async {
+            let e = Watchers.check()
+            DispatchQueue.main.async { self.extra = e; self.evaluate() }
+        }
+        if report != nil { runFullScan() }
+        let cm = CleanupModel.shared
+        cm.message = ""
+        if cm.scanned { cm.scanned = false; cm.scan() }
+        UpdatesModel.shared.message = ""
+        AppsModel.shared.message = ""
+        StartupModel.shared.message = ""
+        TasksModel.shared.message = ""
     }
 
     func reschedule() {
@@ -99,12 +126,12 @@ final class AppState: ObservableObject {
 
     func refresh() {
         tick += 1
-        let t = tick
+        let t0 = tick
         let checkTabs = config.chromeTabCheck
         let every = max(1, Int(300 / max(5, config.intervalSec)))      // ~5 dk
         queue.async {
             let s = self.sampler.snapshot(withApps: true)
-            let tabs: Int? = (checkTabs && t % every == 1 % every) ? ChromeInfo.tabCount() : nil
+            let tabs: Int? = (checkTabs && t0 % every == 1 % every) ? ChromeInfo.tabCount() : nil
             DispatchQueue.main.async {
                 self.snap = s
                 if let tabs = tabs { self.chromeTabs = tabs }
@@ -112,7 +139,7 @@ final class AppState: ObservableObject {
                 self.evaluate()
             }
         }
-        if t % (every * 2) == 1 % (every * 2) {                          // ~10 dk
+        if t0 % (every * 2) == 1 % (every * 2) {                          // ~10 dk
             watchQueue.async {
                 let e = Watchers.check()
                 DispatchQueue.main.async { self.extra = e; self.evaluate() }
@@ -124,15 +151,15 @@ final class AppState: ObservableObject {
         let s = snap, c = config
         var w: [Warn] = []
         if s.pressure >= 2 || Double(s.memFreePct) < c.memFreePctMin {
-            let top = s.apps.sorted { $0.memMB > $1.memMB }.prefix(3).map { "\($0.name) \(mbs($0.memMB))" }.joined(separator: ", ")
-            w.append(Warn(id: "memory", title: "Bellek baskısı \(s.pressureText.lowercased())",
-                          detail: "Boş bellek \(pct(Double(s.memFreePct))). En çok kullananlar: \(top).",
-                          advice: "Kullanmadığınız uygulamaları ve Chrome sekmelerini kapatın."))
+            let top = s.apps.sorted { $0.memMB > $1.memMB }.prefix(3).map { "\($0.name) \(mbs($0.memMB))" }.joined(separator: listSep)
+            w.append(Warn(id: "memory", title: t("Bellek baskısı: {0}", s.pressureText),
+                          detail: t("Boş bellek {0}. En çok kullananlar: {1}.", pct(Double(s.memFreePct)), top),
+                          advice: t("Kullanmadığınız uygulamaları ve Chrome sekmelerini kapatın.")))
         }
         if s.swapUsedGB > c.swapGBMax {
-            w.append(Warn(id: "swap", title: "Takas alanında \(gbs(s.swapUsedGB)) birikti",
-                          detail: "RAM yetmediği için Mac diske yazıyor, bu yavaşlatır.",
-                          advice: "Mac'i yeniden başlatın."))
+            w.append(Warn(id: "swap", title: t("Takas alanında {0} birikti", gbs(s.swapUsedGB)),
+                          detail: t("RAM yetmediği için Mac diske yazıyor, bu yavaşlatır."),
+                          advice: t("Mac'i yeniden başlatın.")))
         }
         let now = Date()
         var hotNow = Set<String>()
@@ -142,9 +169,9 @@ final class AppState: ObservableObject {
             hotSince[a.name] = since
             let mins = now.timeIntervalSince(since) / 60
             if mins >= c.cpuSustainMin {
-                w.append(Warn(id: "cpu:\(a.name)", title: "\(a.name) işlemciyi yoruyor",
-                              detail: "\(Int(mins)) dakikadır \(pct(a.cpu)) işlemci kullanıyor.",
-                              advice: "Gerekmiyorsa bu uygulamadan çıkın."))
+                w.append(Warn(id: "cpu:\(a.name)", title: t("{0} işlemciyi yoruyor", a.name),
+                              detail: t("{0} dakikadır {1} işlemci kullanıyor.", Int(mins), pct(a.cpu)),
+                              advice: t("Gerekmiyorsa bu uygulamadan çıkın.")))
             }
         }
         // Intel Mac'lerde kernel_task'ın uzun süre yüksek olması ısı nedeniyle işlemcinin frenlendiğini gösterir.
@@ -153,32 +180,32 @@ final class AppState: ObservableObject {
             let since = hotSince["kernel_task"] ?? now
             hotSince["kernel_task"] = since
             if now.timeIntervalSince(since) >= 120 {
-                w.append(Warn(id: "intelheat", title: "Mac ısındığı için yavaşlıyor",
-                              detail: "kernel_task \(pct(k.cpu)) işlemci kullanıyor. Intel Mac'lerde bu, macOS'un ısıyı düşürmek için işlemciyi frenlediği anlamına gelir.",
-                              advice: "Ağır uygulamaları ve fazla Chrome sekmelerini kapatın, Mac'i sert ve düz bir zemine koyun."))
+                w.append(Warn(id: "intelheat", title: t("Mac ısındığı için yavaşlıyor"),
+                              detail: t("kernel_task {0} işlemci kullanıyor. Intel Mac'lerde bu, macOS'un ısıyı düşürmek için işlemciyi frenlediği anlamına gelir.", pct(k.cpu)),
+                              advice: t("Ağır uygulamaları ve fazla Chrome sekmelerini kapatın, Mac'i sert ve düz bir zemine koyun.")))
             }
         }
         hotSince = hotSince.filter { hotNow.contains($0.key) }
         if s.chromeMB / 1024 > c.chromeGBMax {
-            w.append(Warn(id: "chrome", title: "Chrome \(mbs(s.chromeMB)) RAM kullanıyor",
-                          detail: "\(s.chromeProcs) Chrome işlemi" + (chromeTabs.map { ", \($0) sekme açık." } ?? "."),
-                          advice: "Kullanmadığınız sekmeleri kapatın."))
+            w.append(Warn(id: "chrome", title: t("Chrome {0} RAM kullanıyor", mbs(s.chromeMB)),
+                          detail: t("{0} Chrome işlemi", s.chromeProcs) + (chromeTabs.map { t(", {0} sekme açık.", $0) } ?? "."),
+                          advice: t("Kullanmadığınız sekmeleri kapatın.")))
         } else if let tabs = chromeTabs, Double(tabs) > c.chromeTabsMax {
-            w.append(Warn(id: "chrometabs", title: "Chrome'da \(tabs) sekme açık",
-                          detail: "Sekmeler \(mbs(s.chromeMB)) RAM kullanıyor.",
-                          advice: "Kullanmadığınız sekmeleri kapatın."))
+            w.append(Warn(id: "chrometabs", title: t("Chrome'da {0} sekme açık", tabs),
+                          detail: t("Sekmeler {0} RAM kullanıyor.", mbs(s.chromeMB)),
+                          advice: t("Kullanmadığınız sekmeleri kapatın.")))
         }
         if s.diskTotalGB > 0 && s.diskFreePct < c.diskFreePctMin {
-            w.append(Warn(id: "disk", title: "Disk doluyor", detail: "Sadece \(gbs(s.diskFreeGB)) boş (\(pct(s.diskFreePct))).",
-                          advice: "MacBakım > Temizlik bölümünü çalıştırın."))
+            w.append(Warn(id: "disk", title: t("Disk doluyor"), detail: t("Sadece {0} boş ({1}).", gbs(s.diskFreeGB), pct(s.diskFreePct)),
+                          advice: t("MacBakım > Temizlik bölümünü çalıştırın.")))
         }
         if s.uptimeDays > c.uptimeDaysMax {
-            w.append(Warn(id: "uptime", title: "\(Int(s.uptimeDays)) gündür yeniden başlatılmadı",
-                          detail: "Uzun süre açık kalan Mac'te bellek şişer.", advice: "Uygun bir anda Mac'i yeniden başlatın."))
+            w.append(Warn(id: "uptime", title: t("{0} gündür yeniden başlatılmadı", Int(s.uptimeDays)),
+                          detail: t("Uzun süre açık kalan Mac'te bellek şişer."), advice: t("Uygun bir anda Mac'i yeniden başlatın.")))
         }
         if s.thermal == .serious || s.thermal == .critical {
-            w.append(Warn(id: "thermal", title: "Mac çok ısındı", detail: "macOS performansı düşürüyor.",
-                          advice: "Ağır uygulamaları kapatın, havalandırmayı açık tutun."))
+            w.append(Warn(id: "thermal", title: t("Mac çok ısındı"), detail: t("macOS performansı düşürüyor."),
+                          advice: t("Ağır uygulamaları kapatın, havalandırmayı açık tutun.")))
         }
         w.append(contentsOf: extra)
         warnings = w
@@ -192,7 +219,7 @@ final class AppState: ObservableObject {
         let cooldown = (longCooldown ? 24 * 60 : config.cooldownMin) * 60
         if let last = Store.read().lastAlert?[x.id], Date().timeIntervalSince(last) < cooldown { return }
         Store.update { s in var m = s.lastAlert ?? [:]; m[x.id] = Date(); s.lastAlert = m }
-        Notifier.shared.send("MacBakım: \(x.title)", "\(x.detail) \(x.advice)")
+        Notifier.shared.send("\(APP_NAME): \(x.title)", "\(x.detail) \(x.advice)")
         Log.alert("\(x.title) | \(x.detail)")
     }
 
@@ -242,9 +269,9 @@ enum Watchers {
         if let known = st.knownAgents {
             for p in now where !known.contains(p) && !p.contains(BUNDLE_ID) {
                 let name = ((p as NSString).lastPathComponent as NSString).deletingPathExtension
-                w.append(Warn(id: "agent:\(name)", title: "Yeni arka plan servisi eklendi",
+                w.append(Warn(id: "agent:\(name)", title: t("Yeni arka plan servisi eklendi"),
                               detail: "\(name): \(Startup.describe(name))",
-                              advice: "Tanımıyorsanız MacBakım > Açılış Servisleri'nden kapatın."))
+                              advice: t("Tanımıyorsanız MacBakım > Açılış Servisleri'nden kapatın.")))
             }
         }
         Store.update { $0.knownAgents = now }
@@ -252,22 +279,22 @@ enum Watchers {
         if st.microsoftRemovedAt != nil {
             let found = Microsoft.reappeared()
             if !found.isEmpty {
-                w.append(Warn(id: "ms", title: "Microsoft bileşeni geri geldi", detail: found.prefix(3).joined(separator: ", "),
-                              advice: "MacBakım > Özel Görevler > Microsoft 365 > Kaldır."))
+                w.append(Warn(id: "ms", title: t("Microsoft bileşeni geri geldi"), detail: found.prefix(3).joined(separator: ", "),
+                              advice: t("MacBakım > Özel Görevler > Microsoft 365 > Kaldır.")))
             }
         }
         if st.adobeDisabledAt != nil && Adobe.isUpdaterActive {
-            w.append(Warn(id: "adobe", title: "Adobe güncelleyicisi yeniden kuruldu", detail: "Acrobat otomatik güncelleme servisi geri eklendi.",
-                          advice: "MacBakım > Özel Görevler > Adobe > Güncellemeyi Durdur."))
+            w.append(Warn(id: "adobe", title: t("Adobe güncelleyicisi yeniden kuruldu"), detail: t("Acrobat otomatik güncelleme servisi geri eklendi."),
+                          advice: t("MacBakım > Özel Görevler > Adobe > Güncellemeyi Durdur.")))
         }
         if st.lastUpdateCheck == nil || Date().timeIntervalSince(st.lastUpdateCheck!) > 86400 {
             let u = Updates.check()
             Store.update { $0.lastUpdateCheck = Date(); $0.updateSummary = u }
         }
         let upd = Store.read().updateSummary ?? ""
-        if upd.hasPrefix("Güncelleme var") {
-            w.append(Warn(id: "update", title: "macOS güncellemesi hazır", detail: upd,
-                          advice: "Sistem Ayarları > Genel > Yazılım Güncelleme."))
+        if Updates.hasUpdate(upd) {
+            w.append(Warn(id: "update", title: t("macOS güncellemesi hazır"), detail: Updates.display(upd),
+                          advice: t("Sistem Ayarları > Genel > Yazılım Güncelleme.")))
         }
         // Yüklü uygulamaların güncellik denetimi (günde bir)
         if st.lastAppUpdateCheck == nil || Date().timeIntervalSince(st.lastAppUpdateCheck!) > 86400 {
@@ -275,15 +302,15 @@ enum Watchers {
         }
         let pending = Store.read().appUpdatesPending ?? []
         if !pending.isEmpty {
-            let names = pending.prefix(4).joined(separator: ", ") + (pending.count > 4 ? " ve \(pending.count - 4) tane daha" : "")
-            w.append(Warn(id: "appupdates", title: "\(pending.count) uygulamanın güncellemesi var", detail: names,
-                          advice: "MacBakım > Uygulama Güncellemeleri > Tümünü Güncelle."))
+            let names = pending.prefix(4).joined(separator: ", ") + (pending.count > 4 ? " " + t("ve {0} tane daha", pending.count - 4) : "")
+            w.append(Warn(id: "appupdates", title: t("{0} uygulamanın güncellemesi var", pending.count), detail: names,
+                          advice: t("MacBakım > Uygulama Güncellemeleri > Tümünü Güncelle.")))
         }
         let ref = st.lastFullScan ?? st.installedAt ?? Date()
         let days = Date().timeIntervalSince(ref) / 86400
         if days > 30 {
-            w.append(Warn(id: "monthly", title: "Aylık bakım zamanı", detail: "Son tam tarama \(Int(days)) gün önce yapıldı.",
-                          advice: "MacBakım > Genel Bakış > Tam Tarama."))
+            w.append(Warn(id: "monthly", title: t("Aylık bakım zamanı"), detail: t("Son tam tarama {0} gün önce yapıldı.", Int(days)),
+                          advice: t("MacBakım > Genel Bakış > Tam Tarama.")))
         }
         return w
     }
@@ -306,21 +333,22 @@ struct HealthReport {
 
     var text: String {
         let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd HH:mm"
-        var t = "MacBakım Sağlık Raporu, \(df.string(from: date))\n\(SystemInfo.summary)\nSkor: \(score)/100 (\(verdict))\n\n"
-        for l in lines { t += "\(["🟢", "🟡", "🔴"][min(2, l.level)]) \(l.area): \(l.text)\n" }
+        var out = t("MacBakım Sağlık Raporu, {0}", df.string(from: date)) + "\n\(SystemInfo.summary)\n"
+            + t("Skor: {0}/100 ({1})", score, verdict) + "\n\n"
+        for l in lines { out += "\(["🟢", "🟡", "🔴"][min(2, l.level)]) \(l.area): \(l.text)\n" }
         if !recs.isEmpty {
-            t += "\nÖneriler\n"
-            for (i, r) in recs.enumerated() { t += "\(i + 1). \(r)\n" }
+            out += "\n" + t("Öneriler") + "\n"
+            for (i, r) in recs.enumerated() { out += "\(i + 1). \(r)\n" }
         }
-        return t
+        return out
     }
 }
 
 enum Health {
     static func profiler(_ type: String, _ key: String, in out: String) -> String? {
         for l in out.split(separator: "\n") {
-            let t = l.trimmingCharacters(in: .whitespaces)
-            if t.hasPrefix(key + ":") { return String(t.dropFirst(key.count + 1)).trimmingCharacters(in: .whitespaces) }
+            let s = l.trimmingCharacters(in: .whitespaces)
+            if s.hasPrefix(key + ":") { return String(s.dropFirst(key.count + 1)).trimmingCharacters(in: .whitespaces) }
         }
         return nil
     }
@@ -333,47 +361,50 @@ enum Health {
         let smart = profiler("", "SMART Status", in: diskOut) ?? "?"
         let dp = s.diskFreePct
         let dl = (smart == "Verified" || smart == "?") ? (dp < 10 ? 2 : (dp < 20 ? 1 : 0)) : 2
-        lines.append(HealthLine(level: dl, area: "Depolama",
-                                text: "\(gbs(s.diskFreeGB)) boş / \(gbs(s.diskTotalGB)) (\(pct(dp))), disk sağlığı: \(smart == "Verified" ? "Sağlam" : smart)"))
-        if dp < 15 { recs.append("Disk doluyor: Temizlik bölümündeki önerilen dosyaları Çöp Kutusu'na taşıyın.") }
+        lines.append(HealthLine(level: dl, area: t("Depolama"),
+                                text: t("{0} boş / {1} ({2}), disk sağlığı: {3}", gbs(s.diskFreeGB), gbs(s.diskTotalGB), pct(dp),
+                                        smart == "Verified" ? t("Sağlam") : smart)))
+        if dp < 15 { recs.append(t("Disk doluyor: Temizlik bölümündeki önerilen dosyaları Çöp Kutusu'na taşıyın.")) }
 
         let ml = (s.pressure >= 4 || s.swapUsedGB > 6) ? 2 : ((s.pressure >= 2 || s.swapUsedGB > 2 || Double(s.memFreePct) < c.memFreePctMin) ? 1 : 0)
-        lines.append(HealthLine(level: ml, area: "Bellek",
-                                text: "\(gbs(s.memUsedGB)) / \(gbs(s.memTotalGB)) kullanımda, takas \(gbs(s.swapUsedGB)), baskı \(s.pressureText.lowercased())"))
-        if s.swapUsedGB > 2 { recs.append("Mac'i yeniden başlatın: takas alanında \(gbs(s.swapUsedGB)) birikmiş.") }
-        else if s.uptimeDays > 7 { recs.append("Mac'i yeniden başlatın: \(Int(s.uptimeDays)) gündür açık.") }
+        lines.append(HealthLine(level: ml, area: t("Bellek"),
+                                text: t("{0} / {1} kullanımda, takas {2}, baskı: {3}", gbs(s.memUsedGB), gbs(s.memTotalGB), gbs(s.swapUsedGB), s.pressureText)))
+        if s.swapUsedGB > 2 { recs.append(t("Mac'i yeniden başlatın: takas alanında {0} birikmiş.", gbs(s.swapUsedGB))) }
+        else if s.uptimeDays > 7 { recs.append(t("Mac'i yeniden başlatın: {0} gündür açık.", Int(s.uptimeDays))) }
 
         let pw = Shell.exec("/usr/sbin/system_profiler", ["SPPowerDataType"]).out
         if let mcText = profiler("", "Maximum Capacity", in: pw), let mc = Int(mcText.replacingOccurrences(of: "%", with: "")) {
             let cond = profiler("", "Condition", in: pw) ?? "Normal"
             let cycles = profiler("", "Cycle Count", in: pw) ?? "?"
             let bl = (mc < 70 || cond != "Normal") ? 2 : (mc < 80 ? 1 : 0)
-            lines.append(HealthLine(level: bl, area: "Pil", text: "\(cycles) döngü, kapasite \(pct(Double(mc))), durum \(cond)"))
-            if bl > 0 { recs.append("Pil kapasitesi \(pct(Double(mc))): şarj süresi kısaldıysa Apple'da pil değişimini düşünün.") }
+            lines.append(HealthLine(level: bl, area: t("Pil"),
+                                    text: t("{0} döngü, kapasite {1}, durum: {2}", cycles, pct(Double(mc)), cond == "Normal" ? t("Normal") : cond)))
+            if bl > 0 { recs.append(t("Pil kapasitesi {0}: şarj süresi kısaldıysa Apple'da pil değişimini düşünün.", pct(Double(mc)))) }
         }
 
         let st = Store.read()
-        let upd = st.updateSummary ?? "kontrol edilmedi"
+        let upd = st.updateSummary ?? ""
         let pendingApps = st.appUpdatesPending ?? []
-        let ul = s.uptimeDays > 30 ? 2 : ((s.uptimeDays > 7 || upd.hasPrefix("Güncelleme var") || !pendingApps.isEmpty) ? 1 : 0)
-        let appText = pendingApps.isEmpty ? "uygulamalar güncel" : "\(pendingApps.count) uygulamanın güncellemesi var"
-        lines.append(HealthLine(level: ul, area: "Bakım", text: "\(Int(s.uptimeDays)) gündür açık, \(upd), \(appText)"))
-        if upd.hasPrefix("Güncelleme var") { recs.append("macOS güncellemesini yükleyin (Sistem Ayarları > Yazılım Güncelleme).") }
-        if !pendingApps.isEmpty { recs.append("Uygulama Güncellemeleri bölümünde Tümünü Güncelle'ye basın (\(pendingApps.count) uygulama).") }
+        let ul = s.uptimeDays > 30 ? 2 : ((s.uptimeDays > 7 || Updates.hasUpdate(upd) || !pendingApps.isEmpty) ? 1 : 0)
+        let appText = pendingApps.isEmpty ? t("uygulamalar güncel") : t("{0} uygulamanın güncellemesi var", pendingApps.count)
+        lines.append(HealthLine(level: ul, area: t("Bakım"),
+                                text: t("{0} gündür açık", Int(s.uptimeDays)) + listSep + Updates.display(upd) + listSep + appText))
+        if Updates.hasUpdate(upd) { recs.append(t("macOS güncellemesini yükleyin (Sistem Ayarları > Yazılım Güncelleme).")) }
+        if !pendingApps.isEmpty { recs.append(t("Uygulama Güncellemeleri bölümünde Tümünü Güncelle'ye basın ({0} uygulama).", pendingApps.count)) }
 
         let agents = Startup.scan().filter { !$0.disabled }
         let al = agents.count > 12 ? 2 : (agents.count > 6 ? 1 : 0)
-        let vendors = Array(Set(agents.map { $0.vendor })).sorted().joined(separator: ", ")
-        lines.append(HealthLine(level: al, area: "Açılış", text: "\(agents.count) arka plan servisi (\(vendors))"))
-        if al > 0 { recs.append("Açılış Servisleri bölümünden kullanmadığınız servisleri kapatın.") }
+        let vendors = Array(Set(agents.map { $0.vendor })).sorted().joined(separator: listSep)
+        lines.append(HealthLine(level: al, area: t("Açılış"), text: t("{0} arka plan servisi ({1})", agents.count, vendors)))
+        if al > 0 { recs.append(t("Açılış Servisleri bölümünden kullanmadığınız servisleri kapatın.")) }
 
-        let hot = s.apps.sorted { $0.cpu > $1.cpu }.prefix(2).map { "\($0.name) \(pct($0.cpu))" }.joined(separator: ", ")
+        let hot = s.apps.sorted { $0.cpu > $1.cpu }.prefix(2).map { "\($0.name) \(pct($0.cpu))" }.joined(separator: listSep)
         let nl = s.apps.contains { $0.cpu > 100 && !AppState.ignoredCPU.contains($0.name) } ? 1 : 0
-        lines.append(HealthLine(level: nl, area: "Şu an", text: "\(hot), Chrome \(mbs(s.chromeMB))"))
-        if s.chromeMB / 1024 > c.chromeGBMax { recs.append("Chrome \(mbs(s.chromeMB)) RAM kullanıyor: kullanmadığınız sekmeleri kapatın.") }
+        lines.append(HealthLine(level: nl, area: t("Şu an"), text: hot + listSep + "Chrome \(mbs(s.chromeMB))"))
+        if s.chromeMB / 1024 > c.chromeGBMax { recs.append(t("Chrome {0} RAM kullanıyor: kullanmadığınız sekmeleri kapatın.", mbs(s.chromeMB))) }
 
         let score = max(0, 100 - lines.reduce(0) { $0 + ($1.level == 1 ? 8 : ($1.level >= 2 ? 18 : 0)) })
-        let verdict = score >= 90 ? "Mükemmel" : (score >= 75 ? "İyi" : (score >= 60 ? "Orta" : "Dikkat gerekli"))
+        let verdict = score >= 90 ? t("Mükemmel") : (score >= 75 ? t("İyi") : (score >= 60 ? t("Orta") : t("Dikkat gerekli")))
         return HealthReport(date: Date(), score: score, verdict: verdict, lines: lines, recs: Array(recs.prefix(5)))
     }
 
