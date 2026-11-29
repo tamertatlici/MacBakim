@@ -1,0 +1,16 @@
+# Değişiklikler
+
+## 1.1.0 (2026-11-29)
+- Intel Mac desteği: evrensel derleme (Apple Silicon + Intel), macOS 13 Ventura ve üstü.
+- Intel'e özel ısı uyarısı: kernel_task uzun süre yüksekse "Mac ısındığı için yavaşlıyor" bildirimi.
+- Takas ve Chrome RAM sınırları ilk kurulumda Mac'in RAM'ine göre ayarlanır (8 GB'ta 2 GB, 16 GB'ta 4 GB).
+- Yeni bölüm: Uygulama Güncellemeleri. App Store, üretici (Sparkle) ve Chrome uygulamalarının güncel olup olmadığını
+  gösterir. Tümünü Güncelle tek tıkla çalışır: üretici güncellemelerini indirip imzasını ve geliştiricisini doğrulayarak
+  kurar, App Store ve Chrome için kendi güncelleme sayfalarını açar. Günde bir arka planda kontrol edip bildirim gönderir.
+- Ayarlar kaydı SwiftUI onChange yerine Combine ile (eski macOS sürümleriyle uyum).
+- build.sh depo klasöründen çalışır, `--dist` ile hazır zip üretir; yeni install.sh tek komutla kurar.
+- Komut satırına `app-updates` eklendi.
+
+## 1.0.0 (2026-11-27)
+- İlk sürüm: canlı izleme, aşırı yük bildirimleri, temizlik, unutulan uygulamalar, açılış servisleri,
+  Microsoft 365 kaldırma, Adobe güncelleyici durdurma, Chrome, macOS güncellemesi, aylık rapor, komut satırı.
