@@ -138,15 +138,17 @@ enum AppUpdates {
         let fm = FileManager.default
         let st = Store.read()
         var list: [AppUpdate] = []
-        var seen = Set<String>()
+        var seen: [String: Int] = [:]   // bundleID -> list içindeki yeri
         for d in [URL(fileURLWithPath: "/Applications"), Paths.h("Applications")] {
             for a in AppScanner.bundles(in: d) {
-                guard let b = Bundle(url: a), let bid = b.bundleIdentifier, !seen.contains(bid), bid != BUNDLE_ID else { continue }
+                guard let b = Bundle(url: a), let bid = b.bundleIdentifier, bid != BUNDLE_ID else { continue }
                 let info = b.infoDictionary ?? [:]
                 let isMAS = fm.fileExists(atPath: a.appendingPathComponent("Contents/_MASReceipt/receipt").path)
                 if bid.hasPrefix("com.apple.") && !isMAS { continue }   // Safari vb. macOS ile güncellenir
-                seen.insert(bid)
                 let ver = (info["CFBundleShortVersionString"] as? String) ?? "?"
+                // Aynı uygulamanın birden fazla kopyası varsa (ör. "Google Chrome 2.app" ve eski "Google Chrome.app")
+                // en yeni sürümlü kopya gösterilir; eski kopya yüzünden yanlış "güncelleme var" çıkmaz.
+                if let i = seen[bid], !Ver.newer(ver, than: list[i].installed) { continue }
                 let build = (info["CFBundleVersion"] as? String) ?? ver
                 let feed = info["SUFeedURL"] as? String
                 var src = UpdSource.unknown
@@ -156,8 +158,9 @@ enum AppUpdates {
                 else if fm.fileExists(atPath: a.appendingPathComponent("Contents/Frameworks/Squirrel.framework").path)
                             || fm.fileExists(atPath: a.appendingPathComponent("Contents/Frameworks/Sparkle.framework").path) { src = .selfUpdating }
                 if bid.hasPrefix("com.adobe.") && st.adobeDisabledAt != nil { src = .paused }
-                list.append(AppUpdate(url: a, name: a.deletingPathExtension().lastPathComponent, bundleID: bid,
-                                      installed: ver, installedBuild: build, source: src, feedURL: feed))
+                let item = AppUpdate(url: a, name: a.deletingPathExtension().lastPathComponent, bundleID: bid,
+                                     installed: ver, installedBuild: build, source: src, feedURL: feed)
+                if let i = seen[bid] { list[i] = item } else { seen[bid] = list.count; list.append(item) }
             }
         }
         let results = Ref<[AppUpdate]>(list)
@@ -193,13 +196,29 @@ enum AppUpdates {
             a.hasUpdate = Ver.newer(v, than: a.installed)
             a.note = a.hasUpdate ? "App Store'dan güncellenir" : "Güncel"
         case .chrome:
-            if let u = URL(string: "https://versionhistory.googleapis.com/v1/chrome/platforms/mac/channels/stable/versions?pageSize=1"),
-               let d = Net.get(u),
-               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-               let v = (j["versions"] as? [[String: Any]])?.first?["version"] as? String {
-                a.latest = v
-                a.hasUpdate = Ver.newer(v, than: a.installed)
+            // Google yeni sürümleri kademeli dağıtır: en yeni sürüm önce kullanıcıların küçük bir kısmına (hatta %0'ına)
+            // gider. Bu yüzden listedeki en yüksek sürüme değil, şu an gerçekten dağıtılan sürümlere bakılır
+            // (bitmemiş ve payı > 0 olanlar). Mac'teki sürüm bunların en eskisinden de eskiyse güncelleme vardır;
+            // değilse Chrome'un kendi "Chrome güncel" sonucuyla aynı şekilde güncel sayılır.
+            guard let u = URL(string: "https://versionhistory.googleapis.com/v1/chrome/platforms/mac/channels/stable/versions/all/releases?filter=endtime=none"),
+                  let d = Net.get(u),
+                  let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let rels = j["releases"] as? [[String: Any]] else {
+                a.note = "Üreticinin güncelleme kaynağına ulaşılamadı"
+                return a
             }
+            let live: [(v: String, f: Double)] = rels.compactMap { r in
+                guard let v = r["version"] as? String else { return nil }
+                let f = (r["fraction"] as? NSNumber)?.doubleValue ?? 0
+                return f > 0 ? (v, f) : nil
+            }
+            guard let oldest = live.min(by: { Ver.newer($1.v, than: $0.v) }),
+                  let main = live.max(by: { $0.f != $1.f ? $0.f < $1.f : Ver.newer($1.v, than: $0.v) }) else {
+                a.note = "Üreticinin güncelleme kaynağına ulaşılamadı"
+                return a
+            }
+            a.hasUpdate = Ver.newer(oldest.v, than: a.installed)
+            a.latest = a.hasUpdate ? main.v : a.installed
             a.note = a.hasUpdate ? "Chrome'un Hakkında sayfası açılınca güncellenir" : "Güncel, kendini günceller"
         case .sparkle:
             guard let feed = a.feedURL, let fu = URL(string: feed), let d = Net.get(fu),

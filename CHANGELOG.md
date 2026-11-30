@@ -1,5 +1,12 @@
 # Değişiklikler
 
+## 1.2.1 (2026-11-30)
+- Düzeltme: Google Chrome güncel olduğu halde "güncelleme var" görünüyordu. Google yeni sürümü önce kullanıcıların
+  küçük bir kısmına dağıttığı için MacBakım henüz kimseye verilmeyen sürümü "en son" sanıyordu. Artık yalnızca şu an
+  dağıtılan sürümlere bakılıyor; Chrome kendi Hakkında sayfasında "güncel" diyorsa MacBakım da güncel diyor.
+- Düzeltme: Aynı uygulamanın birden fazla kopyası varsa (ör. "Google Chrome 2.app") güncellemeler listesinde en yeni
+  sürümlü kopya gösteriliyor.
+
 ## 1.2.0 (2026-11-29)
 - Dil seçeneği: Ayarlar > Dil bölümünden Türkçe, English ve العربية seçilebilir. Arayüz, uyarılar, bildirimler,
   sağlık raporu ve yönetici onay pencereleri seçilen dilde görünür. Arapça seçilince arayüz sağdan sola döner.

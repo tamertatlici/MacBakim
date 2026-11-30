@@ -4,7 +4,7 @@ import UserNotifications
 import Darwin
 
 let APP_NAME = "MacBakım"
-let APP_VERSION = "1.2.0"
+let APP_VERSION = "1.2.1"
 let BUNDLE_ID = "com.tamertatlici.macbakim"
 
 #if arch(x86_64)
